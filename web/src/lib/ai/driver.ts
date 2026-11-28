@@ -8,7 +8,7 @@
 // 这样每步都是确定性的、可中止的，也比让模型自己决定"看什么、什么时候停"可靠得多。
 
 import type { Entry } from "../../data/types";
-import type { PowerCategoryKey } from "../colors";
+import { powerCategory, type PowerCategoryKey } from "../colors";
 import {
   decisionList,
   featCandidates,
@@ -18,16 +18,18 @@ import {
   type Relations,
 } from "../../sheet/candidates";
 import type { Character } from "../../sheet/character";
-import { BUY_POINTS, parseClassSkills, parseTrainedSkillCount, racialBonus, type PowerSlots } from "../../sheet/character";
+import { BUY_POINTS, buyPointsUsed, parseClassSkills, parseTrainedSkillCount, racialBonus, type PowerSlots } from "../../sheet/character";
 import {
   applyAbilityScores,
   applyClassPick,
   applyFeatPick,
+  applyParagonPick,
   applyPathPick,
   applyPowerPick,
   applyRacePick,
   type PowerCat,
 } from "../../sheet/transitions";
+import { buildPrereqCtx, checkPrereq } from "../../sheet/prereq";
 import { cardBrief } from "./brief";
 import { pickAbilities, pickForDecision, pickSkills } from "./picker";
 import { AiError, type AiConfig } from "./types";
@@ -77,16 +79,57 @@ function takenFeatIds(char: Character): Set<string> {
   return out;
 }
 
+/** 典范/传奇槽位专属的威能池；普通槽位返回 null。 */
+function pathPowerPool(d: Decision, char: Character, ctx: EngineCtx): Set<string> | null {
+  if (d.kind !== "power") return null;
+  if (d.slotLevel === "paragon" && char.paragonPathId) {
+    const path = ctx.data.paragons.find((p) => p.id === char.paragonPathId);
+    const ids = path ? ctx.data.relations.powerByGrantedBy[path.name] ?? [] : [];
+    return ids.length ? new Set(ids) : null;
+  }
+  if (d.slotLevel === "legendary" && char.epicDestinyId) {
+    const epic = ctx.data.epics.find((e) => e.id === char.epicDestinyId);
+    const ids = epic ? ctx.data.relations.powerByGrantedBy[epic.name] ?? [] : [];
+    return ids.length ? new Set(ids) : null;
+  }
+  return null;
+}
+
 /** 某一项决定的合法候选（与选择器同源；属性/技能/装备这类不走候选表的返回 null）。 */
 export function candidatesFor(d: Decision, ctx: EngineCtx, char: Character, level: number): Entry[] | null {
   if (d.kind === "race") return ctx.data.races;
   if (d.kind === "class") return ctx.data.classes;
-  if (d.kind === "paragon") return ctx.data.paragons;
-  if (d.kind === "epic") return ctx.data.epics;
+  if (d.kind === "paragon" || d.kind === "epic") {
+    // 与选择器同一套前提判定：明确不满足的剔掉，无法核对的保留（AI 与用户看到同一批）
+    const pre = buildPrereqCtx({
+      level,
+      raceId: char.raceId,
+      subraceId: char.subraceId,
+      classIds: char.hybrid ? [char.classId, char.classId2] : [char.classId],
+      featIds: char.featSlots ?? [],
+      races: ctx.data.races,
+      classes: ctx.data.classes,
+      feats: ctx.data.feats,
+    });
+    const all = d.kind === "paragon" ? ctx.data.paragons : ctx.data.epics;
+    return all.filter((e) => checkPrereq(e.prerequisite ?? "", pre) !== "blocked");
+  }
   if (d.kind === "power" && d.slotCat && d.slotCat !== "special") {
     const category: PowerCategoryKey =
       d.slotCat === "atWill" ? "at-will" : d.slotCat === "encounter" ? "encounter" : d.slotCat === "daily" ? "daily" : "utility";
     const taken = takenPowerIds(char);
+    // 典范/传奇槽位只从典范之道 / 传奇天命自己的威能里挑（与选择器的来源筛选一致）。
+    // 选择池型典范因此只会在这几个候选里选，不会拿一个无关的本职业威能来占位。
+    const pool = pathPowerPool(d, char, ctx);
+    if (pool) {
+      return ctx.data.powers.filter(
+        (p) =>
+          pool.has(p.id) &&
+          powerCategory(p.usage, p.powerKind) === category &&
+          (parseInt(String(p.level ?? "0"), 10) || 0) <= level &&
+          (!taken.has(p.id) || p.id === d.current),
+      );
+    }
     return powerCandidates({
       entries: ctx.data.powers,
       relations: ctx.data.relations,
@@ -167,8 +210,16 @@ export function applyPicked(
     if (!race) return { char, note: { kind: "err", text: "找不到种族条目：" + pick.id } };
     return { char: applyRacePick(char, race, ctx.data.races), note: { kind: "ok", text: "已选种族 " + pick.name + reason } };
   }
-  if (d.kind === "paragon" || d.kind === "epic") {
-    return { char: applyPathPick(char, pick.id, d.kind), note: { kind: "ok", text: "已选 " + pick.name + reason } };
+  if (d.kind === "paragon") {
+    const path = ctx.nameMap.get(pick.id);
+    if (!path) return { char, note: { kind: "err", text: "找不到典范之道条目：" + pick.id } };
+    return {
+      char: applyParagonPick(char, path, { relations: ctx.data.relations, powerById: ctx.powerById }),
+      note: { kind: "ok", text: "已选 " + pick.name + reason },
+    };
+  }
+  if (d.kind === "epic") {
+    return { char: applyPathPick(char, pick.id, "epic"), note: { kind: "ok", text: "已选 " + pick.name + reason } };
   }
   if (d.kind === "abilities") {
     const a = pick as unknown as { abilities: Record<string, number> };
@@ -213,6 +264,25 @@ function describeError(e: unknown): string {
  * - 受训技能单独走 pickSkills（从职业可选技能里挑，写进 classTrainedSkills）。
  * - 每步都是独立请求；用 AbortSignal 可随时中止（已跑完的步骤会保留）。
  */
+/**
+ * 决策清单是在开跑前一次算出来的；某一步的落子可能顺带填掉后面的项
+ * （例如选典范之道会自动把 11/12/20 级威能写进典范槽位）。
+ * 每步开跑前按当前卡再核对一次，避免后面的步骤把刚填好的内容覆盖掉。
+ */
+function alreadyFilled(d: Decision, c: Character): boolean {
+  if (d.kind === "power") {
+    return !!(d.slotCat && d.slotIndex !== undefined && c.powerSlots?.[d.slotCat]?.[d.slotIndex]);
+  }
+  if (d.kind === "paragon") return !!c.paragonPathId;
+  if (d.kind === "epic") return !!c.epicDestinyId;
+  if (d.kind === "feat" && d.slotIndex !== undefined) return !!c.featSlots?.[d.slotIndex];
+  if (d.kind === "race") return !!c.raceId;
+  if (d.kind === "class") return !!c.classId;
+  if (d.kind === "skills") return (c.trainedSkills ?? []).length > 0 || (c.classTrainedSkills ?? []).length > 0;
+  if (d.kind === "abilities") return buyPointsUsed(c.abilities) > 0;
+  return false;
+}
+
 export async function buildAll(o: BuildOptions): Promise<{ char: Character; steps: BuildStep[] }> {
   const steps: BuildStep[] = [];
   let working = o.char;
@@ -224,6 +294,7 @@ export async function buildAll(o: BuildOptions): Promise<{ char: Character; step
     if (o.signal?.aborted) break; // 用户中止：已跑完的步骤保留，不再继续
     const d = list[i];
     if (d.status === "filled") continue;
+    if (alreadyFilled(d, working)) continue; // 前一步的落子已顺带填掉这一项
     // 只跑玩家勾选的项（buildAll 直接改动当前卡，跑没勾的项会越过玩家的选择）
     if (o.include && !o.include.has(d.id)) continue;
 

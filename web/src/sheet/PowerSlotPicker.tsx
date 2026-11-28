@@ -20,6 +20,11 @@ interface Props {
   classEntry?: Entry;
   classEntry2?: Entry;
   raceEntry?: Entry;
+  /** 已选典范之道：它提供的威能作为「典范之道」来源，供选择池型典范手选 */
+  pathEntry?: Entry;
+  pathPowerIds?: Set<string>;
+  /** 该来源池的显示名（典范之道 / 传奇天命），默认「典范之道」 */
+  poolLabel?: string;
   category: PowerCategoryKey;
   currentLevel: number;
   fixedLevel?: number; // 指定该空位应填充的威能等级（由升级表推导）；提供时强制只显示该等级
@@ -33,13 +38,16 @@ function lv(e: Entry): number {
   return parseInt(String(e.level ?? "0"), 10) || 0;
 }
 
-export default function PowerSlotPicker({ entries, loading, relations, classEntry, classEntry2, raceEntry, category, currentLevel, fixedLevel, currentId, onSelect, onClear, onClose }: Props) {
+export default function PowerSlotPicker({ entries, loading, relations, classEntry, classEntry2, raceEntry, pathEntry, pathPowerIds, poolLabel = "典范之道", category, currentLevel, fixedLevel, currentId, onSelect, onClear, onClose }: Props) {
+  // 典范/传奇槽位：等级已由升级表锁定，类别也随槽位定死（不再允许切到随意/辅助等）
+  const lockCategory = fixedLevel !== undefined;
+  const hasPath = !!pathEntry && !!pathPowerIds && pathPowerIds.size > 0;
   const [cat, setCat] = useState<PowerCategoryKey>(category);
   // 空位等级已由升级表推导时，锁定「指定等级」模式并固定为该等级
   const [minLevel, setMinLevel] = useState(fixedLevel ?? Math.max(1, currentLevel));
   const [maxLevel, setMaxLevel] = useState(fixedLevel ?? Math.max(1, currentLevel));
   const [levelMode, setLevelMode] = useState<"current" | "range" | "all">(fixedLevel !== undefined ? "range" : "current");
-  const [sourceMode, setSourceMode] = useState<"default" | "class" | "race" | "all">("default");
+  const [sourceMode, setSourceMode] = useState<"default" | "class" | "race" | "path" | "all">(hasPath ? "path" : "default");
   const [query, setQuery] = useState("");
   const [deep, setDeep] = useState(false); // 全文搜索开关
 
@@ -61,7 +69,9 @@ export default function PowerSlotPicker({ entries, loading, relations, classEntr
         const level = lv(p);
         if (levelMode === "current" && level > currentLevel) return false;
         if (levelMode === "range" && (level < minLevel || level > maxLevel)) return false;
-        if (sourceMode !== "all") {
+        if (sourceMode === "path") {
+          if (!pathPowerIds || !pathPowerIds.has(p.id)) return false;
+        } else if (sourceMode !== "all") {
           const inClass = classIds ? classIds.has(p.id) : false;
           const inRace = raceIds ? raceIds.has(p.id) : false;
           if (sourceMode === "class" && !inClass) return false;
@@ -78,7 +88,7 @@ export default function PowerSlotPicker({ entries, loading, relations, classEntr
         return true;
       })
       .sort((a, b) => lv(a) - lv(b));
-  }, [entries, cat, levelMode, minLevel, maxLevel, currentLevel, sourceMode, classIds, raceIds, query, deep]);
+  }, [entries, cat, levelMode, minLevel, maxLevel, currentLevel, sourceMode, classIds, raceIds, pathPowerIds, query, deep]);
 
 
   const { visible, sentinelRef, done } = useIncremental(filtered, 90);
@@ -95,13 +105,22 @@ export default function PowerSlotPicker({ entries, loading, relations, classEntr
         <div className="slot-filter">
           <div className="slot-filter-row">
             <span className="sf-label">类别</span>
-            {POWER_CATEGORIES.map((c) => (
-              <button key={c.key} type="button" className={cat === c.key ? "sf-chip active" : "sf-chip"} onClick={() => setCat(c.key)}>{c.label}</button>
-            ))}
+            {lockCategory ? (
+              <span className="sf-chip active">{conf?.label ?? "威能"}</span>
+            ) : (
+              POWER_CATEGORIES.map((c) => (
+                <button key={c.key} type="button" className={cat === c.key ? "sf-chip active" : "sf-chip"} onClick={() => setCat(c.key)}>{c.label}</button>
+              ))
+            )}
           </div>
           <div className="slot-filter-row">
             <span className="sf-label">来源</span>
-            {hasSourceFilter && (
+            {hasPath && (
+              <button type="button" className={sourceMode === "path" ? "sf-chip active" : "sf-chip"} onClick={() => setSourceMode("path")}>
+                {poolLabel}（默认）
+              </button>
+            )}
+            {hasSourceFilter && !hasPath && (
               <button type="button" className={sourceMode === "default" ? "sf-chip active" : "sf-chip"} onClick={() => setSourceMode("default")}>
                 {classIds && raceIds ? "职业+种族（默认）" : classIds ? "本职业（默认）" : "种族威能（默认）"}
               </button>
@@ -109,7 +128,7 @@ export default function PowerSlotPicker({ entries, loading, relations, classEntr
             {classIds && <button type="button" className={sourceMode === "class" ? "sf-chip active" : "sf-chip"} onClick={() => setSourceMode("class")}>仅职业</button>}
             {raceIds && <button type="button" className={sourceMode === "race" ? "sf-chip active" : "sf-chip"} onClick={() => setSourceMode("race")}>仅种族</button>}
             <button type="button" className={sourceMode === "all" ? "sf-chip active" : "sf-chip"} onClick={() => setSourceMode("all")}>全部</button>
-            {!hasSourceFilter && <span className="sf-hint">未选择职业/种族</span>}
+            {!hasSourceFilter && !hasPath && <span className="sf-hint">未选择职业/种族</span>}
           </div>
           <div className="slot-filter-row">
             <span className="sf-label">等级</span>
