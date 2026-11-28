@@ -255,6 +255,8 @@ export interface Character {
   classId2?: string;
   hybrid?: boolean;
   paragonPathId?: string;
+  /** 典范之道自动授予到典范槽位的威能 id（换典范/降级时据此清理；选择池型为空） */
+  paragonGrantedPowerIds?: string[];
   epicDestinyId?: string;
   xp?: string;
   gender?: string;

@@ -11,6 +11,8 @@ export function wikiToHtml(text: string, fields: Record<string, string>): string
     .replace(/<\$[^>]*\/?>/g, "")
     .replace(/@@\.\w+\s*/g, "")
     .replace(/^@@\s*$/gm, "")
+    // classTrait 的 """ 是块定界符而非正文；卡片/编辑器预览直接渲染时不能显示出来
+    .replace(/^[ \t]*"""[ \t]*$/gm, "")
     .replace(/\{\{!!([^}]+)\}\}/g, (_m, n: string) => String(fields[n] ?? ""))
     .replace(/\{\{[^}]+\}\}/g, "") // 剔除 {{标题}} 转clusion（内容在独立词条中）
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")

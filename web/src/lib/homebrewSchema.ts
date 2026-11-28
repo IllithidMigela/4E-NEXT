@@ -1586,10 +1586,12 @@ export function serializeLevelSections(sections: LevelFeatureSection[]): string 
   return sections
     .filter((s) => s.level || s.title || s.body.trim() || s.refs.length)
     .map((s) => {
-      const head = s.level ? `!! ${s.level}${s.title ? `：${s.title}` : ""}` : s.title ? `!! ${s.title}` : `!! ${s.title}`;
+      // 无等级、无标题的小节 = 正文前的引言（如职业/典范的背景段）：
+      // 不能输出空标题「!! 」，否则编辑器预览会出现一个孤立标题并把整段引言吞进去。
+      const head = s.level ? `!! ${s.level}${s.title ? `：${s.title}` : ""}` : s.title ? `!! ${s.title}` : "";
       const body = s.body.trim();
       const refs = s.refs.filter(Boolean).map((r) => `{{${r.trim()}}}`);
-      const parts = [head];
+      const parts = head ? [head] : [];
       if (body) parts.push(body);
       parts.push(...refs);
       return parts.join("\n");

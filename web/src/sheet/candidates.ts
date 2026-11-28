@@ -84,6 +84,46 @@ export function racePowerIds(race: Entry | undefined, relations: Relations): Set
   return ids;
 }
 
+/** 典范之道声称授予/提供的威能 id（键是典范名，与授予表一致）。 */
+export function paragonPowerIds(path: Entry | undefined, relations: Relations): Set<string> {
+  if (!path) return new Set();
+  return new Set(relations.powerByGrantedBy[path.name] ?? []);
+}
+
+export interface ParagonAutoPowers {
+  encounter?: Entry;
+  utility?: Entry;
+  daily?: Entry;
+}
+
+/**
+ * 典范之道的固定三件套（11 级遭遇攻击 / 12 级辅助 / 20 级每日攻击）。
+ *
+ * 只有某一类**恰好一个**候选时才自动授予；像「选一个 N 级法师遭遇威能」这类选择池
+ * 会有多个候选，保持为空，交给玩家在槽位选择器里挑。
+ */
+export function paragonAutoPowers(path: Entry, relations: Relations, powerById: Map<string, Entry>): ParagonAutoPowers {
+  const buckets: Record<keyof ParagonAutoPowers, Entry[]> = { encounter: [], utility: [], daily: [] };
+  for (const id of relations.powerByGrantedBy[path.name] ?? []) {
+    const p = powerById.get(id);
+    if (!p) continue;
+    const level = lv(p);
+    if (p.powerKind === "attack" && p.usage === "encounter" && level === 11) buckets.encounter.push(p);
+    else if (p.powerKind === "utility" && level === 12) buckets.utility.push(p);
+    else if (p.powerKind === "attack" && p.usage === "daily" && level === 20) buckets.daily.push(p);
+  }
+  const one = (arr: Entry[]) => (arr.length === 1 ? arr[0] : undefined);
+  return { encounter: one(buckets.encounter), utility: one(buckets.utility), daily: one(buckets.daily) };
+}
+
+/** 威能应落入的典范/常规槽位类别（辅助一律进 utility，与自动授予的用法一致）。 */
+export function powerSlotCatOf(p: Entry): "encounter" | "daily" | "utility" | undefined {
+  if (p.powerKind === "utility") return "utility";
+  if (p.powerKind === "attack" && p.usage === "encounter") return "encounter";
+  if (p.powerKind === "attack" && p.usage === "daily") return "daily";
+  return undefined;
+}
+
 // —— 候选集合 ——
 
 export interface PowerQuery {

@@ -8,6 +8,7 @@
 import type { Entry } from "../data/types";
 import { isHybridTalentFeat } from "../lib/hybrid";
 import { grantedPowerSlot, setFeatSlot, setPowerSlot, type AbilityKey, type Character, type PowerSlots } from "./character";
+import { paragonAutoPowers, powerSlotCatOf, powerSlotLevels, type Relations } from "./candidates";
 import { parseSubraceInfo } from "../lib/wikirender";
 import { featGrantedPowers, featPrereqClassFeature, featReplacementInfo } from "./featEffects";
 import { hybridPowerPoints, psionicPowerPoints } from "./powerpoints";
@@ -194,17 +195,95 @@ export function applyRacePick(char: Character, race: Entry, allRaces: Entry[]): 
  */
 export function applyLevel(char: Character, level: number, maps: EntryMaps): Character {
   const lv = Math.max(0, Math.min(30, level));
-  return {
+  const belowParagon = lv < 11;
+  const next: Character = {
     ...char,
     level: lv,
     xp: lv === 0 ? "0" : String(xpForLevel(lv)),
-    paragonPathId: lv < 11 ? undefined : char.paragonPathId,
+    powerSlots: belowParagon ? dropGrantedPowers(char.powerSlots, char.paragonGrantedPowerIds ?? []) : char.powerSlots,
+    paragonPathId: belowParagon ? undefined : char.paragonPathId,
+    paragonGrantedPowerIds: belowParagon ? [] : char.paragonGrantedPowerIds,
     epicDestinyId: lv < 21 ? undefined : char.epicDestinyId,
     powerPoints:
       hybridPowerPoints(char, (i) => maps.classById.get(i), (i) => maps.powerById.get(i)) ??
       psionicPowerPoints(char.classId, lv) ??
       char.powerPoints,
   };
+  return syncParagonPowers(next, maps.powerById);
+}
+
+// —— 典范之道：固定三件套自动入槽 / 换典范与降级清理 ——
+
+export interface ParagonDeps {
+  relations: Relations;
+  powerById: Map<string, Entry>;
+}
+
+const PARAGON_SLOT_CATS = ["encounter", "daily", "utility"] as const;
+
+/** 把记录在案的「自动授予」威能从槽位里摘掉（只摘自己放进去的，不碰玩家手选的）。 */
+function dropGrantedPowers(slots: PowerSlots, ids: string[]): PowerSlots {
+  if (ids.length === 0) return slots;
+  const drop = new Set(ids);
+  const out: PowerSlots = { ...slots };
+  for (const c of SLOT_KEYS) out[c] = out[c].map((id) => (id && drop.has(id) ? "" : id));
+  return out;
+}
+
+/**
+ * 选中/更换/清空典范之道（UI 与 AI 共用）。
+ *
+ * 若该典范是「固定三件套」（11 遭遇 / 12 辅助 / 20 每日各恰好一个候选），
+ * 自动写进对应的典范槽位；选择池型（多个候选）保持为空，留给玩家手选。
+ * 换典范时先摘掉上一条典范自动放进槽位的威能，再放新的。
+ */
+export function applyParagonPick(char: Character, path: Entry | undefined, deps: ParagonDeps): Character {
+  const powerSlots = dropGrantedPowers(char.powerSlots, char.paragonGrantedPowerIds ?? []);
+  if (!path) {
+    return { ...char, paragonPathId: undefined, paragonGrantedPowerIds: [], powerSlots };
+  }
+  const auto = paragonAutoPowers(path, deps.relations, deps.powerById);
+  const slots: PowerSlots = { ...powerSlots };
+  const granted: string[] = [];
+  for (const cat of PARAGON_SLOT_CATS) {
+    const p = auto[cat];
+    if (!p) continue;
+    granted.push(p.id);
+    const idx = powerSlotLevels(cat, char.level).indexOf("paragon");
+    if (idx >= 0) slots[cat] = setPowerSlot(slots, cat, idx, p.id)[cat];
+  }
+  return { ...char, paragonPathId: path.id, paragonGrantedPowerIds: granted, powerSlots: slots };
+}
+
+/**
+ * 升级后补齐典范槽位：11 级选典范时 12/20 级槽位还不存在，
+ * 到 12/20 级时按记录把对应威能补进空槽（不覆盖玩家手选的内容）。
+ */
+export function syncParagonPowers(char: Character, powerById: Map<string, Entry>): Character {
+  const ids = char.paragonGrantedPowerIds ?? [];
+  if (ids.length === 0) return char;
+  const powerSlots: PowerSlots = { ...char.powerSlots };
+  let changed = false;
+  for (const id of ids) {
+    const p = powerById.get(id);
+    if (!p) continue;
+    const cat = powerSlotCatOf(p);
+    if (!cat) continue;
+    const idx = powerSlotLevels(cat, char.level).indexOf("paragon");
+    if (idx < 0) continue;
+    if (!powerSlots[cat][idx]) {
+      powerSlots[cat] = setPowerSlot(powerSlots, cat, idx, id)[cat];
+      changed = true;
+    }
+  }
+  return changed ? { ...char, powerSlots } : char;
+}
+
+/** 玩家手动清空某个典范槽位后，忘掉对应的自动授予记录（避免升级时又被补回来）。 */
+export function forgetParagonGrant(char: Character, powerId: string): Character {
+  const ids = char.paragonGrantedPowerIds ?? [];
+  if (!ids.includes(powerId)) return char;
+  return { ...char, paragonGrantedPowerIds: ids.filter((x) => x !== powerId) };
 }
 
 /** 典范之道 / 传奇命运：人物页就是直接置 id（清空同理）。 */

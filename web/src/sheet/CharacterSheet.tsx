@@ -5,9 +5,11 @@ import { FilledTextField, FilledSelect, SelectOption, TextButton, IconButton, Fi
 import { loadCategory, loadRelations } from "../data/loaders";
 import type { Entry } from "../data/types";
 import { FreeMarkToggle } from "./FreeMarkToggle";
-import { type AbilityKey, type Character, ABILITY_LABELS, deriveStats, isHeavyArmor, parseClassStats, parseRaceAbilities, racialBonus, applyAbilityBonus, parseTrainedSkillCount, parseClassSkills, parseBuiltinTrainedSkills, cleanDisplayName, setPowerSlot, clearPowerSlot, setFeatSlot, clearFeatSlot, setEquipmentSlot, clearEquipmentSlot, EQUIPMENT_SLOTS, equipUsedKey, type EquipSlotKind, buyPointsUsed, BUY_POINTS, DEFENSE_BONUS_SOURCES, parseRaceDefenses, baseClassName, SKILL_TABLE, ARMOR_PENALTY_SKILLS, armorPenaltyFor, zhName, type DefenseKey, type DefenseBonusSource, type SpeedMods, type SkillMods, type PowerSlots, grantedPowerCategory, grantedPowerSlot, type SlotLevel, type ClassStats, type RaceDefenseBonus, type DerivedStats, setRitualSlot, clearRitualSlot, customSum, emptyCustomBonuses, type CustomBonuses, type CustomEntry, isItemFree, toggleItemFree, isRitualFree, toggleRitualFreeId } from "./character";
+import { type AbilityKey, type Character, ABILITY_LABELS, deriveStats, isHeavyArmor, parseClassStats, parseRaceAbilities, racialBonus, applyAbilityBonus, parseTrainedSkillCount, parseClassSkills, parseBuiltinTrainedSkills, cleanDisplayName, setPowerSlot, clearPowerSlot, setFeatSlot, clearFeatSlot, setEquipmentSlot, clearEquipmentSlot, EQUIPMENT_SLOTS, equipUsedKey, type EquipSlotKind, buyPointsUsed, BUY_POINTS, DEFENSE_BONUS_SOURCES, parseRaceDefenses, SKILL_TABLE, ARMOR_PENALTY_SKILLS, armorPenaltyFor, zhName, type DefenseKey, type DefenseBonusSource, type SpeedMods, type SkillMods, type PowerSlots, grantedPowerCategory, grantedPowerSlot, type SlotLevel, type ClassStats, type RaceDefenseBonus, type DerivedStats, setRitualSlot, clearRitualSlot, customSum, emptyCustomBonuses, type CustomBonuses, type CustomEntry, isItemFree, toggleItemFree, isRitualFree, toggleRitualFreeId, PARAGON_SLOT_LEVELS, LEGENDARY_SLOT_LEVEL } from "./character";
 import { LEVELS, levelFromXp, xpForLevel } from "./leveling";
-import { powerSlotLevels } from "./candidates";
+import { powerSlotLevels, paragonPowerIds } from "./candidates";
+import { applyParagonPick, syncParagonPowers, forgetParagonGrant } from "./transitions";
+import { buildPrereqCtx, checkPrereq } from "./prereq";
 import { featGrantedPowers, featReplacementInfo, featPrereqClassFeature } from "./featEffects";
 import PowerSlotPicker from "./PowerSlotPicker";
 import FeatSlotPicker from "./FeatSlotPicker";
@@ -4709,7 +4711,7 @@ function TextField(props: { label: string; value: string; onChange: (v: string) 
   );
 }
 
-function PickField(props: { label: string; displayName?: string; disabled?: boolean; mode: "edit" | "render"; onClick: () => void; guide?: string; disabledHint?: string }) {
+function PickField(props: { label: string; displayName?: string; disabled?: boolean; mode: "edit" | "render"; onClick: () => void; guide?: string; disabledHint?: string; warn?: string }) {
   // 禁用时把原因挂在 title 上：灰掉一格却不说明为什么，用户会以为是坏了
   const title = props.disabled && props.disabledHint ? props.disabledHint : props.label;
   if (props.mode === "render") {
@@ -4717,6 +4719,7 @@ function PickField(props: { label: string; displayName?: string; disabled?: bool
       <button type="button" className="render-field render-click" data-tour="pick-field" data-guide={props.guide} onClick={props.onClick} disabled={props.disabled} title={title}>
         <span className="render-name">{props.label}</span>
         {props.displayName ? <span className="render-value">{props.displayName}</span> : <span className="render-empty">−</span>}
+        {props.warn && <span className="pf-warn">{props.warn}</span>}
       </button>
     );
   }
@@ -4724,6 +4727,7 @@ function PickField(props: { label: string; displayName?: string; disabled?: bool
     <button type="button" className="pick-field" data-tour="pick-field" data-guide={props.guide} onClick={props.onClick} disabled={props.disabled} title={title}>
       <span className="pf-label">{props.label}</span>
       <span className={props.displayName ? "pf-value" : "pf-placeholder"}>{props.displayName ?? "请选择"}</span>
+      {props.warn && <span className="pf-warn">{props.warn}</span>}
       <span className="material-symbols-outlined pf-icon">expand_more</span>
     </button>
   );
@@ -5218,25 +5222,52 @@ export default function CharacterSheet({
       return { ...s, body: (opt.intro ?? "") + "\n<p>" + pick.label + "：" + pick.desc + "</p>" };
     });
   }, [paragonPathEntry, pathParse, shaChosen]);
-  // 典范/天命选择限制：当前角色种族/职业名集合 + 全量名称（含纯中文名，匹配前置里的中文名）
-  const restrictNames = useMemo(() => {
-    const addName = (s: Set<string>, n: string) => {
-      if (!n) return;
-      s.add(n);
-      s.add(cleanDisplayName(n));
-      s.add(zhName(n));
-      s.add(baseClassName(n));
-    };
-    const my = new Set<string>();
-    if (raceEntry) addName(my, raceEntry.name);
-    if (classEntry) addName(my, classEntry.name);
-    if (classEntry2) addName(my, classEntry2.name);
-    return {
-      myNames: [...my],
-      raceNames: races.flatMap((r) => [cleanDisplayName(r.name), zhName(r.name)]),
-      classNames: classes.flatMap((c) => [cleanDisplayName(c.name), zhName(c.name)]),
-    };
-  }, [raceEntry, classEntry, classEntry2, races, classes]);
+  // 典范/天命前提判定上下文：种族/职业/混职/兼职专长 + 职位 + 威能来源（UI 与 AI 共用 sheet/prereq）
+  const prereqCtx = useMemo(
+    () =>
+      buildPrereqCtx({
+        level: char.level,
+        raceId: char.raceId,
+        subraceId: char.subraceId,
+        classIds: char.hybrid ? [char.classId, char.classId2] : [char.classId],
+        featIds: char.featSlots ?? [],
+        races,
+        classes,
+        feats,
+      }),
+    [char.level, char.raceId, char.subraceId, char.classId, char.classId2, char.hybrid, char.featSlots, races, classes, feats],
+  );
+  // 已选典范的前提是否仍然满足（换职业/删兼职专长/换种族后可能失效，只提示不自动删）
+  const paragonPrereqVerdict = useMemo(
+    () => (paragonPathEntry ? checkPrereq(paragonPathEntry.prerequisite ?? "", prereqCtx) : "ok"),
+    [paragonPathEntry, prereqCtx],
+  );
+  // 典范兼职专长（典范层的「<兼职X>」）与典范之道互斥：同时存在时只提示
+  const paragonMulticlassFeats = useMemo(() => {
+    const byId = new Map(feats.map((f) => [f.id, f]));
+    return (char.featSlots ?? [])
+      .map((id) => (id ? byId.get(id) : undefined))
+      .filter((f): f is Entry => !!f && (f.tier === "paragon" || f.tierZh === "典范") && /<兼职/.test(f.name ?? ""));
+  }, [char.featSlots, feats]);
+  // 已选典范提供的威能（选择池型典范在槽位选择器里按「典范之道」来源手选）
+  const paragonPowerIdSet = useMemo(() => paragonPowerIds(paragonPathEntry, relations), [paragonPathEntry, relations]);
+  // 已选传奇天命提供的威能（26 级传奇辅助槽）
+  const epicPowerIdSet = useMemo(
+    () => new Set(epicDestinyEntry ? relations.powerByGrantedBy[epicDestinyEntry.name] ?? [] : []),
+    [epicDestinyEntry, relations],
+  );
+  // 当前打开的威能槽位：典范/传奇槽位锁定为升级表规定的等级（11/12/20/26）
+  const slotLevelInfo = useMemo(() => {
+    if (!slotPicker || slotPicker.kind !== "power" || slotPicker.cat === "special") {
+      return { fixed: undefined as number | undefined, isParagon: false, isLegendary: false };
+    }
+    const sl = powerSlotLevels(slotPicker.cat as "atWill", char.level)[slotPicker.index];
+    if (sl === "paragon") {
+      return { fixed: PARAGON_SLOT_LEVELS[slotPicker.cat as "encounter" | "daily" | "utility"], isParagon: true, isLegendary: false };
+    }
+    if (sl === "legendary") return { fixed: LEGENDARY_SLOT_LEVEL, isParagon: false, isLegendary: true };
+    return { fixed: undefined, isParagon: false, isLegendary: false };
+  }, [slotPicker, char.level]);
   // 混职：两个混职职业条目的数值相加（血量/回复力向下取整，防御加值累加）
   const cls = useMemo(() => {
     if (!classEntry) return undefined;
@@ -6103,15 +6134,19 @@ export default function CharacterSheet({
   function setLevel(v: number, abilities?: Record<AbilityKey, number>) {
     const lv = Math.max(0, Math.min(30, v));
     if (lv >= 1 && LEVELS[lv - 1].abilityBoost === "两个 +1") setBoostUsed(0);
-    setChar((p) => ({
-      ...p,
-      ...(abilities ? { abilities } : null),
-      level: lv,
-      xp: lv === 0 ? "0" : String(xpForLevel(lv)),
-      paragonPathId: lv < 11 ? undefined : p.paragonPathId,
-      epicDestinyId: lv < 21 ? undefined : p.epicDestinyId,
-      powerPoints: hybridPowerPoints(p, resolveClassId, resolvePowerId) ?? psionicPowerPoints(p.classId, lv) ?? p.powerPoints,
-    }));
+    setChar((p) => {
+      const next: Character = {
+        ...p,
+        ...(abilities ? { abilities } : null),
+        level: lv,
+        xp: lv === 0 ? "0" : String(xpForLevel(lv)),
+        paragonPathId: lv < 11 ? undefined : p.paragonPathId,
+        epicDestinyId: lv < 21 ? undefined : p.epicDestinyId,
+        powerPoints: hybridPowerPoints(p, resolveClassId, resolvePowerId) ?? psionicPowerPoints(p.classId, lv) ?? p.powerPoints,
+      };
+      // 降级到典范层以下：清掉典范自动授予的威能；升级：补齐 12/20 级的典范槽位
+      return lv < 11 ? applyParagonPick(next, undefined, { relations, powerById: powerMap }) : syncParagonPowers(next, powerMap);
+    });
   }
 
   /**
@@ -6159,7 +6194,11 @@ export default function CharacterSheet({
     const n = parseInt(v, 10);
     if (!Number.isNaN(n) && n >= 0) {
       const info = levelFromXp(n);
-      setChar((p) => ({ ...p, xp: v, level: info.level }));
+      setChar((p) => {
+        const next: Character = { ...p, xp: v, level: info.level, paragonPathId: info.level < 11 ? undefined : p.paragonPathId };
+        // 与等级框同一套典范清理 / 补齐
+        return info.level < 11 ? applyParagonPick(next, undefined, { relations, powerById: powerMap }) : syncParagonPowers(next, powerMap);
+      });
     } else {
       setChar((p) => ({ ...p, xp: v }));
     }
@@ -6529,7 +6568,20 @@ export default function CharacterSheet({
             <div className="info-row row-2">
               <PickField label="种族" displayName={subraceEntry ? subraceEntry.name : raceEntry?.name} mode={mode} disabled={lockRace} disabledHint="导引会在后面的步骤里专门带你选种族" onClick={() => setPicker("race")} guide="race-pick" />
               <PickField label="英雄职阶" displayName={classDisplay} mode={mode} disabled={lockClass} disabledHint="导引会在后面的步骤里专门带你选职业" onClick={() => setPicker("class")} guide="class-pick" />
-              <PickField label={char.level >= 11 ? "典范之道" : "典范之道（11级解锁）"} displayName={paragonPathEntry?.name} disabled={char.level < 11} mode={mode} onClick={() => setPicker("paragon")} />
+              <PickField
+                label={char.level >= 11 ? "典范之道" : "典范之道（11级解锁）"}
+                displayName={paragonPathEntry?.name}
+                disabled={char.level < 11}
+                mode={mode}
+                onClick={() => setPicker("paragon")}
+                warn={
+                  char.paragonPathId && paragonPrereqVerdict === "blocked"
+                    ? "前提不再满足"
+                    : char.paragonPathId && paragonMulticlassFeats.length > 0
+                      ? "与典范兼职专长互斥"
+                      : undefined
+                }
+              />
               <PickField label={char.level >= 21 ? "传奇天命" : "传奇天命（21级解锁）"} displayName={epicDestinyEntry?.name} disabled={char.level < 21} mode={mode} onClick={() => setPicker("epic")} />
             </div>
             <div className="info-row row-3">
@@ -8140,11 +8192,14 @@ return (
           title="选择典范之道"
           entries={paragonPaths}
           selectedId={char.paragonPathId}
-          onSelect={(id) => setChar({ ...char, paragonPathId: id })}
-          onClear={() => setChar({ ...char, paragonPathId: undefined })}
+          onSelect={(id) => {
+            const path = paragonPaths.find((p) => p.id === id);
+            setChar((p) => applyParagonPick(p, path, { relations, powerById: powerMap }));
+          }}
+          onClear={() => setChar((p) => applyParagonPick(p, undefined, { relations, powerById: powerMap }))}
           onClose={() => setPicker(null)}
           renderSub={(e) => e.prerequisite}
-          restrict={{ level: char.level, raceNames: restrictNames.raceNames, classNames: restrictNames.classNames, myNames: restrictNames.myNames }}
+          prereq={prereqCtx}
         />
       )}
       {picker === "epic" && (
@@ -8156,7 +8211,7 @@ return (
           onClear={() => setChar({ ...char, epicDestinyId: undefined })}
           onClose={() => setPicker(null)}
           renderSub={(e) => e.prerequisite}
-          restrict={{ level: char.level, raceNames: restrictNames.raceNames, classNames: restrictNames.classNames, myNames: restrictNames.myNames }}
+          prereq={prereqCtx}
         />
       )}
       {picker === "theme" && (
@@ -8178,8 +8233,12 @@ return (
           classEntry={classEntry}
           classEntry2={classEntry2}
           raceEntry={raceEntry}
+          pathEntry={slotLevelInfo.isParagon ? paragonPathEntry : slotLevelInfo.isLegendary ? epicDestinyEntry : undefined}
+          pathPowerIds={slotLevelInfo.isParagon ? paragonPowerIdSet : slotLevelInfo.isLegendary ? epicPowerIdSet : undefined}
+          poolLabel={slotLevelInfo.isLegendary ? "传奇天命" : "典范之道"}
           category={slotPicker.cat === "atWill" ? "at-will" : slotPicker.cat}
           currentLevel={char.level}
+          fixedLevel={slotLevelInfo.fixed}
           currentId={char.powerSlots[slotPicker.cat][slotPicker.index] || undefined}
           onSelect={(id) => setChar((p) => {
             const powerSlots = setPowerSlot(p.powerSlots, slotPicker.cat, slotPicker.index, id);
@@ -8187,9 +8246,12 @@ return (
             return { ...p, powerSlots, ...(rec !== undefined ? { powerPoints: rec } : {}) };
           })}
           onClear={() => setChar((p) => {
-            const powerSlots = clearPowerSlot(p.powerSlots, slotPicker.cat, slotPicker.index);
-            const rec = slotPicker.cat === "atWill" ? hybridPowerPoints({ ...p, powerSlots }, resolveClassId, resolvePowerId) : undefined;
-            return { ...p, powerSlots, ...(rec !== undefined ? { powerPoints: rec } : {}) };
+            const clearedId = p.powerSlots[slotPicker.cat][slotPicker.index] ?? "";
+            // 手动清空典范槽位时忘掉自动授予记录，避免升级时又被补回来
+            const base = clearedId ? forgetParagonGrant(p, clearedId) : p;
+            const powerSlots = clearPowerSlot(base.powerSlots, slotPicker.cat, slotPicker.index);
+            const rec = slotPicker.cat === "atWill" ? hybridPowerPoints({ ...base, powerSlots }, resolveClassId, resolvePowerId) : undefined;
+            return { ...base, powerSlots, ...(rec !== undefined ? { powerPoints: rec } : {}) };
           })}
           onClose={() => setSlotPicker(null)}
         />
