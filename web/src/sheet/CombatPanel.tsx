@@ -461,10 +461,11 @@ export default function CombatPanels(props: {
   };
 
   // 伤害骰单元格：只读显示，自动取自所选槽位（主手/副手）基础武器的伤害骰
+  // （已含装备页「伤害骰等级」的体型/专长调整）
   const diceCell = (slot: number | undefined, key: string) => {
     const dice = diceOf((slot ?? 0) >= 0 ? slot! : 0);
     return (
-      <div className="ct-cell" key={key} title="伤害骰由所选槽位基础武器的伤害骰自动获取">
+      <div className="ct-cell" key={key} title="伤害骰由所选槽位基础武器的伤害骰自动获取（体型/专长的等级调整在装备页「武器」组里 +/-）">
         <span className="ct-auto">{dice || "—"}</span>
       </div>
     );

@@ -956,7 +956,7 @@ html[data-skin] .sheet .compact-row.selected {
 
 /* ---- 按钮、胶囊、步进器 -------------------------------------------------------- */
 
-html[data-skin] .sheet :is(.mode-chip, .def-detail-btn, .flat-chip, .sf-chip, .sorter-chip, .exe-guild-chip, .equip-nav-btn, .export-format-btn) {
+html[data-skin] .sheet :is(.mode-chip, .def-detail-btn, .flat-chip, .sf-chip, .sorter-chip, .exe-guild-chip, .equip-nav-btn) {
   border: 1px solid var(--skin-line);
   border-radius: var(--skin-corner-pill);
   background: transparent;
@@ -965,13 +965,13 @@ html[data-skin] .sheet :is(.mode-chip, .def-detail-btn, .flat-chip, .sf-chip, .s
   letter-spacing: calc(0.04em * var(--skin-track-scale));
 }
 
-html[data-skin] .sheet :is(.mode-chip, .def-detail-btn, .flat-chip, .sf-chip, .sorter-chip, .exe-guild-chip, .equip-nav-btn, .export-format-btn):hover {
+html[data-skin] .sheet :is(.mode-chip, .def-detail-btn, .flat-chip, .sf-chip, .sorter-chip, .exe-guild-chip, .equip-nav-btn):hover {
   border-color: var(--skin-accent);
   background: color-mix(in srgb, var(--skin-accent) 8%, transparent);
   color: var(--skin-accent);
 }
 
-html[data-skin] .sheet :is(.mode-chip.active, .sf-chip.active, .export-format-btn.active, .exe-guild-chip.selected) {
+html[data-skin] .sheet :is(.mode-chip.active, .sf-chip.active, .exe-guild-chip.selected) {
   border-color: var(--skin-accent);
   background: var(--skin-accent-fill);
   color: var(--skin-on-accent);

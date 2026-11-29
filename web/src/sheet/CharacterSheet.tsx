@@ -1,11 +1,11 @@
 import { platform } from "@platform";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { FilledTextField, FilledSelect, SelectOption, TextButton, IconButton, FilledTonalButton, Switch, Tabs, PrimaryTab } from "../components/md";
 import { loadCategory, loadRelations } from "../data/loaders";
 import type { Entry } from "../data/types";
 import { FreeMarkToggle } from "./FreeMarkToggle";
-import { type AbilityKey, type Character, ABILITY_LABELS, deriveStats, isHeavyArmor, parseClassStats, parseRaceAbilities, racialBonus, applyAbilityBonus, parseTrainedSkillCount, parseClassSkills, parseBuiltinTrainedSkills, cleanDisplayName, setPowerSlot, clearPowerSlot, setFeatSlot, clearFeatSlot, setEquipmentSlot, clearEquipmentSlot, EQUIPMENT_SLOTS, equipUsedKey, type EquipSlotKind, buyPointsUsed, BUY_POINTS, DEFENSE_BONUS_SOURCES, parseRaceDefenses, SKILL_TABLE, ARMOR_PENALTY_SKILLS, armorPenaltyFor, zhName, type DefenseKey, type DefenseBonusSource, type SpeedMods, type SkillMods, type PowerSlots, grantedPowerCategory, grantedPowerSlot, type SlotLevel, type ClassStats, type RaceDefenseBonus, type DerivedStats, setRitualSlot, clearRitualSlot, customSum, emptyCustomBonuses, type CustomBonuses, type CustomEntry, isItemFree, toggleItemFree, isRitualFree, toggleRitualFreeId, PARAGON_SLOT_LEVELS, LEGENDARY_SLOT_LEVEL } from "./character";
+import { type AbilityKey, type Character, ABILITY_LABELS, deriveStats, isHeavyArmor, resolveClassStats, parseClassDefenseSpec, CLASS_DEFENSE_ZH, type ClassDefenseKey, parseRaceAbilities, racialBonus, applyAbilityBonus, parseTrainedSkillCount, parseClassSkills, parseBuiltinTrainedSkills, cleanDisplayName, setPowerSlot, clearPowerSlot, setFeatSlot, clearFeatSlot, setEquipmentSlot, clearEquipmentSlot, EQUIPMENT_SLOTS, equipUsedKey, type EquipSlotKind, buyPointsUsed, BUY_POINTS, DEFENSE_BONUS_SOURCES, parseRaceDefenses, SKILL_TABLE, ARMOR_PENALTY_SKILLS, armorPenaltyFor, zhName, type DefenseKey, type DefenseBonusSource, type SpeedMods, type SkillMods, type PowerSlots, grantedPowerCategory, grantedPowerSlot, type SlotLevel, type ClassStats, type RaceDefenseBonus, type DerivedStats, setRitualSlot, clearRitualSlot, customSum, emptyCustomBonuses, type CustomBonuses, type CustomEntry, isItemFree, toggleItemFree, isRitualFree, toggleRitualFreeId, PARAGON_SLOT_LEVELS, LEGENDARY_SLOT_LEVEL } from "./character";
 import { LEVELS, levelFromXp, xpForLevel } from "./leveling";
 import { powerSlotLevels, paragonPowerIds } from "./candidates";
 import { applyParagonPick, syncParagonPowers, forgetParagonGrant } from "./transitions";
@@ -34,6 +34,7 @@ import { panelMeta, useSheetLayout, panelsInGroup, defaultPanelGroup, SHEET_PANE
 import { hybridTalentGroups, resolveHybridOption, isHybridTalentFeat, mergedClassTraitText, originalFeatureInfo, type HybridTalentGroup } from "../lib/hybrid";
 import { wikiToHtml, classTraitHtml, classFeaturesHtml, classSummary, raceTraitHtml, raceBodyHtml, splitRaceLore, splitClassLore, splitAuxPowers, parseSubraceInfo, parseFeatureSections, parseClassFeatureOptions, parseReplacementPairs, parseRaceTraitLines, RACE_HEADER_NAMES, creatureBlockFields, type FeatureSection } from "../lib/wikirender";
 import { BASE_WEAPONS, BASE_ARMORS, BASE_IMPLEMENTS, BASE_SHIELDS, findBaseItem, baseItemId, traitsText, type BaseWeapon, type BaseImplement } from "../lib/baseitems";
+import { damageDieStepRange, formatDieStep, shiftDamageDie } from "../lib/damageDice";
 import { priceForLevel, itemLevels, enhancementBonusForLevel } from "../lib/levelprices";
 import { POWER_CATEGORIES, POWER_COLORS, ITEM_COLOR, FEAT_COLOR } from "../lib/colors";
 import PickerModal from "./PickerModal";
@@ -429,7 +430,9 @@ function slotItemId(c: Character, index: number): string {
 // 基础物品块：名称 + 大字伤害骰/AC + 简名特性；特性完整定义悬浮显示（同威能简洁模式）。
 // 走 SmartHover：桌面上悬停出浮层，触屏上长按出底部卡片 —— 原来写死 :hover 的话，
 // 手机上不仅看不到完整特性，轻点还会直接跳去「更换基础物品」。
-function BaseItemBlock(props: { id?: string; kind: "weapon" | "armor" | "shield"; label?: string; onClick: () => void }) {
+// dice：伤害骰的显示值（已含「伤害骰等级」调整）；缺省用基础物品原骰。
+// diceStep：调整为非 0 时在大字骰后补一颗角标（收起「伤害骰」板块后仍能看出这一项被动过）。
+function BaseItemBlock(props: { id?: string; kind: "weapon" | "armor" | "shield"; label?: string; dice?: string; diceStep?: number; onClick: () => void }) {
   const item = props.id ? findBaseItem(props.id) : undefined;
   const weapon = item?.kind === "weapon" ? item.weapon : undefined;
   const armor = item?.kind === "armor" ? item.armor : undefined;
@@ -461,7 +464,10 @@ function BaseItemBlock(props: { id?: string; kind: "weapon" | "armor" | "shield"
       ) : props.kind === "weapon" ? (
         <>
           <span className="bi-name">{weapon ? weapon.name : (props.label ?? "基础武器")}</span>
-          <span className="bi-dice">{weapon ? weapon.dice : "—"}</span>
+          <span className="bi-dice">
+            {props.dice || (weapon ? weapon.dice : "—")}
+            {props.diceStep ? <span className="bi-dice-step" title={"伤害骰等级 " + formatDieStep(props.diceStep) + " 级（体型/专长调整，展开「伤害骰」可修改）"}>{formatDieStep(props.diceStep)}</span> : null}
+          </span>
           <span className="bi-traits">{traitNames || "点击选择"}</span>
         </>
       ) : props.kind === "shield" ? (
@@ -611,6 +617,32 @@ function BasePickerDialog(props: { kind: "weapon" | "armor" | "shield"; index: n
     document.body
   );
 }
+// 武器槽的伤害骰等级视图：当前有效骰、相对基础骰的级数、± 的可用边界
+export interface WeaponDieView {
+  dice: string;     // 调整后的伤害骰（如 1d10）
+  baseDice: string; // 基础物品原骰（如 1d8）
+  step: number;     // 相对基础骰的级数（正=提升，负=降低，0=未调整）
+  min: number;
+  max: number;
+}
+
+// 伤害骰等级步进（武器组第一行，与下方两把武器的列对齐）：
+// 体型每放大/缩小一级，或专长/职业特性写明「伤害骰提升/降低一级」时，用 −/+ 沿 4E 官方阶梯换骰。
+// 收起时不在槽位里占行；展开后作为武器组的第一行出现（控制在上、内容在下）。
+function WeaponDieStepper(props: { view: WeaponDieView; onChange?: (step: number) => void }) {
+  const { view } = props;
+  return (
+    <div className="enhance-stepper die-stepper">
+      <button type="button" className="sg-step" disabled={view.step <= view.min} title={"降低伤害骰一级（当前 " + view.dice + "，基础 " + view.baseDice + "）"} onClick={() => props.onChange?.(view.step - 1)}>−</button>
+      <span className="enhance-info">
+        <span className="enhance-sub">伤害骰{view.step !== 0 ? " " + formatDieStep(view.step) + " 级" : "等级"}</span>
+        <span className="enhance-main">{view.dice}</span>
+      </span>
+      <button type="button" className="sg-step" disabled={view.step >= view.max} title={"提升伤害骰一级（当前 " + view.dice + "，基础 " + view.baseDice + "）"} onClick={() => props.onChange?.(view.step + 1)}>+</button>
+      {view.step !== 0 && <button type="button" className="die-reset" title={"恢复基础伤害骰 " + view.baseDice} onClick={() => props.onChange?.(0)}>↺</button>}
+    </div>
+  );
+}
 function EquipGroupSlots(props: {
   slots: (string | undefined)[];
   detail: boolean;
@@ -625,6 +657,10 @@ function EquipGroupSlots(props: {
   levelsOf?: (i: number) => number[];
   enhanceOf?: (i: number) => number;
   onEnhance?: (i: number, tier: number) => void;
+  // 主手/副手基础武器的伤害骰等级（体型/专长/特性调整）：用于槽位里的当前骰 + 简洁模式角标
+  weaponDieOf?: (i: number) => WeaponDieView | undefined;
+  // 第一行的步进条已展开时，槽位大字骰旁不再重复挂调整角标
+  dieExpanded?: boolean;
   // 简洁模式下副标题的替代文案（物品默认显示稀有度+等级，生物没有这两项）
   subOf?: (i: number, item: Entry) => string;
   // 花销标记（只给真正计入「自动花销」的槽位组传：穿戴部位 + 冒险装备）
@@ -636,6 +672,7 @@ function EquipGroupSlots(props: {
       <div className="compact-list">
         {props.slots.map((_, i) => {
           const item = props.items(i);
+          const die = props.weaponDieOf?.(i);
           const baseName = props.baseKind && props.baseOf ? (() => {
             const b = props.baseOf(i);
             const f = b ? findBaseItem(b) : undefined;
@@ -647,6 +684,7 @@ function EquipGroupSlots(props: {
               <SmartHover key={i} className={"compact-row" + (used ? " slot-used" : "")} popClass="compact-pop" onClick={() => props.picker(i)} title={used ? "已标记使用（锁定）" : "点击更换"} pop={<EntryCard entry={item} />}>
                 <span className="cr-dot" style={{ background: ITEM_COLOR }} />
                 {baseName && <span className="compact-base" onClick={(e) => { e.stopPropagation(); props.onBaseClick?.(i); }}>{baseName}</span>}
+                {die && die.step !== 0 && <span className="compact-die" title={"伤害骰 " + formatDieStep(die.step) + " 级（基础 " + die.baseDice + "）"}>{die.dice}</span>}
                 <span className="cr-name">{item.name}{item.nameEn ? " " + item.nameEn : ""}</span>
                 <span className="cr-sub">{props.subOf ? props.subOf(i, item) : <>{item.rarity}{item.itemLevel ? " · L" + item.itemLevel : ""}</>}</span>
                 {props.freeOf && <FreeMarkToggle free={!!props.freeOf(i)} onToggle={() => props.onToggleFree?.(i)} />}
@@ -665,8 +703,9 @@ function EquipGroupSlots(props: {
     <div className="power-grid">
       {props.slots.map((_, i) => {
         const item = props.items(i);
+        const die = props.weaponDieOf?.(i);
         const base = props.baseKind && props.baseOf ? (
-          <BaseItemBlock id={props.baseOf(i)} kind={props.baseKind} label={props.baseKind === "weapon" ? props.names(i) : undefined} onClick={() => props.onBaseClick?.(i)} />
+          <BaseItemBlock id={props.baseOf(i)} kind={props.baseKind} label={props.baseKind === "weapon" ? props.names(i) : undefined} dice={props.baseKind === "weapon" ? die?.dice : undefined} diceStep={props.baseKind === "weapon" && !props.dieExpanded ? die?.step : undefined} onClick={() => props.onBaseClick?.(i)} />
         ) : null;
         if (item) {
           return (
@@ -4349,12 +4388,14 @@ function LifeDetailDialog(props: {
   level: number;
   conMod: number;
   baseSurges: number;
+  /** 回复力为固定次数（混职吸血鬼「你都只有2次恢复力」）：不再加体质调整值 */
+  surgesFixed?: boolean;
   hpBonus: number;
   surgeBonus: number;
   surgeValueBonus: number;
   onClose: () => void;
 }) {
-  const { className, maxHpTotal, bloodiedTotal, surgeValueTotal, surgesTotal, baseHp, conScore, hpPerLevel, level, conMod, baseSurges, hpBonus, surgeBonus, surgeValueBonus, onClose } = props;
+  const { className, maxHpTotal, bloodiedTotal, surgeValueTotal, surgesTotal, baseHp, conScore, hpPerLevel, level, conMod, baseSurges, surgesFixed, hpBonus, surgeBonus, surgeValueBonus, onClose } = props;
   type Row = { label: string; value: string; auto?: boolean };
   const perLevel = hpPerLevel * Math.max(0, level - 1);
   const hpRows: Row[] = [{ label: "职业起始生命" + (className ? "（" + className + "）" : ""), value: "+" + baseHp, auto: true }];
@@ -4365,7 +4406,8 @@ function LifeDetailDialog(props: {
   const surgeValueRows: Row[] = [{ label: "生命值四分之一", value: String(Math.floor(maxHpTotal / 4)), auto: true }];
   if (surgeValueBonus !== 0) surgeValueRows.push({ label: "额外回复值", value: "+" + surgeValueBonus });
   const surgeRows: Row[] = [{ label: "职业基础回复力" + (className ? "（" + className + "）" : ""), value: String(baseSurges), auto: true }];
-  if (conMod !== 0) surgeRows.push({ label: "体质调整", value: fmtMod(conMod), auto: true });
+  if (surgesFixed) surgeRows.push({ label: "体质调整", value: "不适用（固定次数）", auto: true });
+  else if (conMod !== 0) surgeRows.push({ label: "体质调整", value: fmtMod(conMod), auto: true });
   if (surgeBonus !== 0) surgeRows.push({ label: "额外回复力", value: "+" + surgeBonus });
   const blocks: { label: string; value: number; rows: Row[] }[] = [
     { label: "生命值", value: maxHpTotal, rows: hpRows },
@@ -4828,6 +4870,8 @@ export default function CharacterSheet({
   // 注意：程序化设置 activeTabIndex 同样会冒泡 change，所以必须先比对当前值，
   // 否则同步 → change → 同步 会来回触发。
   const tabsBarRef = useRef<HTMLDivElement>(null);
+  // 角色信息卡：用于把「行动资源」上方那条分隔线对齐到右侧「体重 / 视觉」那一行的底边
+  const topbarRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     if (!groupedMobile || !activeGroup) return;
     const el = tabsBarRef.current?.querySelector("md-tabs") as (HTMLElement & { activeTabIndex?: number }) | null;
@@ -4872,11 +4916,40 @@ export default function CharacterSheet({
   // 魔宠与坐骑「本体」选择器：从生物库挑魔宠/坐骑/伙伴
   const [beastPicker, setBeastPicker] = useState<number | null>(null);
   const [blockDetail, setBlockDetail] = useState<{ powers: boolean; feats: boolean; equipment: boolean; rituals: boolean }>({ powers: true, feats: true, equipment: true, rituals: true });
+  // 武器「伤害骰」板块展开状态：默认收起，避免主手/副手每个槽位常年多一行控件。
+  // 只管展开与否，调整值本身存在 Character.weaponDieSteps 里。
+  const [weaponDiceOpen, setWeaponDiceOpen] = useState(false);
   // 装备分类快速导航：当前所在分组（由下面的滚动联动回写）。空串 = 还没滚到装备面板。
   const [equipSection, setEquipSection] = useState("");
   // 同步镜像：滚动联动要读「当前高亮」做同行去重，但不能把它放进 effect 依赖，
   // 否则每次高亮变化都会拆掉重装一次滚动监听。
   const equipSectionRef = useRef("");
+  // 分隔线对齐（只在双栏生效）：立绘列与信息区是两条独立的排版流，行高又随模式 / 宽度 / 内容变化，
+  // 固定 margin 对不准。这里实测「体重 / 视觉」那一行的底边，把它与资源区顶边的差写回 margin-top；
+  // 量到的目标已经在上方（立绘列比信息区上半段更高）时取 0，也就是能贴到的最近位置。
+  useLayoutEffect(() => {
+    const card = topbarRef.current;
+    if (layout !== "double" || !card) {
+      const stale = card?.querySelector<HTMLElement>(".portrait-col > .resource-panel");
+      if (stale) stale.style.marginTop = "";
+      return;
+    }
+    let raf = 0;
+    const sync = () => {
+      raf = 0;
+      const row3 = card.querySelector<HTMLElement>(".info-row.row-3");
+      const panel = card.querySelector<HTMLElement>(".portrait-col > .resource-panel");
+      if (!row3 || !panel) return;
+      const cur = parseFloat(getComputedStyle(panel).marginTop) || 0;
+      const delta = row3.getBoundingClientRect().bottom - panel.getBoundingClientRect().top;
+      const next = Math.max(0, Math.round(cur + delta));
+      if (Math.abs(next - cur) > 0.5) panel.style.marginTop = next + "px";
+    };
+    sync();
+    const ro = new ResizeObserver(() => { if (!raf) raf = requestAnimationFrame(sync); });
+    ro.observe(card);
+    return () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  });
   const equipNavRef = useRef<HTMLElement>(null);
   // 点击导航后有一段平滑滚动，这期间滚动监听读到的都是中间位置；
   // 记住「目标滚动位置」，等真正滚到位再把高亮交回滚动联动
@@ -5199,6 +5272,13 @@ export default function CharacterSheet({
     return undefined;
   }, [char.hybrid, char.classId2, classEntry, classes]);
   const classEntry2 = useMemo(() => (char.hybrid ? classes.find((c) => c.id === char.classId2) : undefined), [classes, char.hybrid, char.classId2]);
+  // 防御/生命详情里的职业标签：混职时去掉两个职业名各自的「混职」前缀（详情弹窗列窄，太长会被挤出去）
+  const classDetailLabel = useMemo(() => {
+    if (!classEntry) return undefined;
+    if (!char.hybrid) return cleanDisplayName(classEntry.name);
+    const short = (n: string) => cleanDisplayName(n).replace(/^混职/, "");
+    return "混职：" + short(classEntry.name) + (classEntry2 ? " / " + short(classEntry2.name) : "");
+  }, [char.hybrid, classEntry, classEntry2]);
   // 天赋元素法师「16级：元素典范」：其增益按「灵魔仆从」所选魔宠（土/风/炎/水/其他）而定，
   // 只保留与所选魔宠匹配的那一项，并随魔宠选择实时切换（无魔宠则保留提示）。
   const shaChosen = useMemo(() => {
@@ -5269,20 +5349,25 @@ export default function CharacterSheet({
     return { fixed: undefined, isParagon: false, isLegendary: false };
   }, [slotPicker, char.level]);
   // 混职：两个混职职业条目的数值相加（血量/回复力向下取整，防御加值累加）
-  const cls = useMemo(() => {
-    if (!classEntry) return undefined;
-    const a = parseClassStats(classEntry.sourceText);
-    if (!classEntry2) return a;
-    const b = parseClassStats(classEntry2.sourceText);
-    return {
-      baseHp: Math.floor(a.baseHp + b.baseHp),
-      hpPerLevel: Math.floor(a.hpPerLevel + b.hpPerLevel),
-      surges: Math.floor(a.surges + b.surges),
-      fort: a.fort + b.fort,
-      ref: a.ref + b.ref,
-      will: a.will + b.will,
-    };
-  }, [classEntry, classEntry2]);
+  // 混职吸血鬼的「每日回复力：你都只有2次恢复力」是固定值；「+1强韧或意志」之类由玩家在抵御面板选择
+  const cls = useMemo(
+    () => resolveClassStats(char, classEntry, classEntry2),
+    [char, classEntry, classEntry2]
+  );
+  // 混职职业里需要玩家选择防御的条目（如混职吸血鬼「+1强韧或意志」）：抵御面板据此渲染选择器
+  const hybridDefensePicks = useMemo(() => {
+    const out: { classId: string; className: string; value: number; options: ClassDefenseKey[]; chosen: ClassDefenseKey }[] = [];
+    if (!classEntry2) return out;
+    for (const e of [classEntry, classEntry2]) {
+      if (!e) continue;
+      const spec = parseClassDefenseSpec(e.sourceText);
+      if (!spec.choose) continue;
+      const saved = char.hybridDefenseChoices?.[e.id];
+      const chosen = saved && spec.choose.options.includes(saved) ? saved : spec.choose.options[0];
+      out.push({ classId: e.id, className: cleanDisplayName(e.name), value: spec.choose.value, options: spec.choose.options, chosen });
+    }
+    return out;
+  }, [classEntry, classEntry2, char.hybridDefenseChoices]);
   const raceInfo = useMemo(() => parseRaceAbilities(raceEntry), [raceEntry]);
   const bonus = useMemo(() => racialBonus(raceEntry, char.raceAbility2Choice), [raceEntry, char.raceAbility2Choice]);
   const effectiveAbilities = useMemo(() => applyAbilityBonus(char.abilities, bonus), [char.abilities, bonus]);
@@ -6512,7 +6597,7 @@ export default function CharacterSheet({
 
   const topCol = (
     // data-tour：教学模式的锚点，见 lib/tutorial.ts；data-guide：导引模式的高亮锚点，见 lib/guide.ts
-    <section className="block topbar" data-tour="panel-info" data-guide="info">
+    <section className="block topbar" ref={topbarRef} data-tour="panel-info" data-guide="info">
         <div className="topbar-head">
           <span className="block-title">角色信息</span>
         </div>
@@ -6561,6 +6646,9 @@ export default function CharacterSheet({
             <TextField label="经验" value={char.xp ?? ""} onChange={(v) => onXpChange(v)} type="number" mode={mode} />
             {layout === "double" && resourcePanel}
           </div>
+          {/* 信息区分组：组内紧凑、组间留白。双栏顶部区里每组统一按两列排（见 .lt-cell 覆盖），
+              所以跨组的字段左右边线始终在同一条竖向网格上；组与组的间距是独立的一档，
+              不会因为卡片变高就被拉成一片等距 —— 分组结构必须保留。 */}
           <div className="info-rows">
             <div className="info-row row-1" data-guide="name">
               <TextField label="姓名" value={char.name} onChange={(v) => setChar({ ...char, name: v })} mode={mode} big />
@@ -6616,8 +6704,15 @@ export default function CharacterSheet({
         </div>
     </section>
   );
+  // 角色数值：与「角色信息」同为一等面板 —— 同样的 .block 容器 + 标题行。
+  // 双栏顶部区把两块面板并排放，左边有框、右边只是一堆浮在底色上的小方块，
+  // 两块既不同高也不成对；这里先让两者在结构上对等，高度关系交给样式（styles.css 的
+  // .layout-top-row / .stats-block 一节）处理：两块一起撑满顶部行，列尾的数值块吸收余量。
   const leftTop = (
-    <>
+    <section className="block stats-block">
+      <div className="topbar-head">
+        <span className="block-title">角色数值</span>
+      </div>
       <div className="stat-layout" data-guide="stats">
         <div className="stat-col">
           <div className="mini-block">
@@ -6700,6 +6795,27 @@ export default function CharacterSheet({
               <DefenseCell label="反射" value={stats.ref} mods={refMods} mode={mode} onChange={(src, v) => setDefenseMod("ref", src, v)} other={refMods.other} onOtherClick={() => setDefDetailOpen(true)} />
               <DefenseCell label="意志" value={stats.will} mods={willMods} mode={mode} onChange={(src, v) => setDefenseMod("will", src, v)} other={willMods.other} onOtherClick={() => setDefDetailOpen(true)} />
             </div>
+            {/* 混职职业的防御加值可能写着「+1强韧或意志」：选哪一项由玩家决定，加值随之落到对应防御 */}
+            {hybridDefensePicks.length > 0 && (
+              <div className="hybrid-def-choice" title="混职职业的防御加值需要指定加到哪一项防御">
+                {hybridDefensePicks.map((o) => (
+                  <label key={o.classId} className="hybrid-def-row">
+                    <span className="hybrid-def-label" title={o.className}>{o.className} +{o.value}</span>
+                    {mode === "edit" ? (
+                      <select
+                        className="rb-select"
+                        value={o.chosen}
+                        onChange={(e) => setChar((p) => ({ ...p, hybridDefenseChoices: { ...(p.hybridDefenseChoices ?? {}), [o.classId]: e.target.value as ClassDefenseKey } }))}
+                      >
+                        {o.options.map((k) => <option key={k} value={k}>{CLASS_DEFENSE_ZH[k]}</option>)}
+                      </select>
+                    ) : (
+                      <span className="hybrid-def-value">{CLASS_DEFENSE_ZH[o.chosen]}</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <div className="stat-col">
@@ -6758,7 +6874,7 @@ export default function CharacterSheet({
           </div>
         </div>
       </div>
-          </>
+    </section>
   );
   // 装备槽位增强加值：槽位无魔法物品或无可增强档位时返回 0；否则取所选增强档位对应等级的真实验证加值（档位默认 1）
   const enhanceOf = (slot: number): number => {
@@ -6771,12 +6887,34 @@ export default function CharacterSheet({
     const tier = Math.min(char.equipmentEnhance[slot] ?? 1, levels.length);
     return enhancementBonusForLevel(levels[tier - 1]);
   };
-  // 伤害骰：取自所选槽位（主手/副手）基础武器的伤害骰；无基础武器/非武器则空
+  // 伤害骰等级：体型/专长/特性带来的「提升/降低一级」按槽位记录（0/1 = 主手/副手），
+  // 缺省 0 级；换武器后级数保留（调整源自角色而不是某把武器）。
+  const dieStepOf = (slot: number): number => char.weaponDieSteps?.[slot] ?? 0;
+  // 某槽位基础武器的伤害骰等级视图（± 边界取自 4E 官方阶梯）；无武器/骰子不在阶梯内时 undefined。
+  const weaponDieOf = (slot: number): WeaponDieView | undefined => {
+    const baseId = char.baseItems[slot];
+    const base = baseId ? findBaseItem(baseId) : undefined;
+    const weapon = base?.kind === "weapon" ? base.weapon : undefined;
+    if (!weapon || !weapon.dice) return undefined;
+    const range = damageDieStepRange(weapon.dice, weapon.category);
+    if (!range) return undefined;
+    const step = Math.max(range.min, Math.min(range.max, dieStepOf(slot)));
+    return { dice: shiftDamageDie(weapon.dice, step, weapon.category), baseDice: weapon.dice, step, min: range.min, max: range.max };
+  };
+  // 伤害骰：取自所选槽位（主手/副手）基础武器的伤害骰，并按该槽位的伤害骰等级调整；无基础武器/非武器则空
   const diceOf = (slot: number): string => {
     const baseId = char.baseItems[slot];
     const base = baseId ? findBaseItem(baseId) : undefined;
-    return base?.kind === "weapon" ? (base.weapon?.dice ?? "") : "";
+    const weapon = base?.kind === "weapon" ? base.weapon : undefined;
+    if (!weapon) return "";
+    return shiftDamageDie(weapon.dice, dieStepOf(slot), weapon.category);
   };
+  // 改写某只手的伤害骰等级：0 级 = 删掉记录（恢复基础骰）
+  const setWeaponDieStep = (slot: number, step: number) => setChar((c) => {
+    const next = { ...(c.weaponDieSteps ?? {}) };
+    if (step === 0) delete next[slot]; else next[slot] = step;
+    return { ...c, weaponDieSteps: next };
+  });
   // 擅长加值：所选槽位基础武器的擅长加值；未装备武器/非武器为 0。
   // override=true 时视为擅长（忽略自动判定，用于选择型专长等无法自动判定的情况）；
   // asImplement=true 表示以法器施展（含「武器作为法器使用」）——法器不提供擅长加值，故恒为 0。
@@ -7479,6 +7617,10 @@ export default function CharacterSheet({
 
           </>
   );
+  // 武器组「变化伤害骰」：主手/副手是否有可调的武器、是否已调整过（收起时按钮上留一颗小圆点）
+  const weaponDieViews = [0, 1].map((slot) => weaponDieOf(slot));
+  const hasWeaponDie = weaponDieViews.some(Boolean);
+  const weaponDiceAdjusted = weaponDieViews.some((v) => (v?.step ?? 0) !== 0);
   const equipmentCol = (
     <>
 <section className="block" data-guide="equip-slots">
@@ -7534,7 +7676,36 @@ export default function CharacterSheet({
               <div className="sg-title">
                 {g.label}
                 <span className="sg-count">（{filled}/{g.slots.length}）</span>
+                {/* 武器组独有的「变化伤害骰」折叠按钮：控制放在组标题，展开后作为第一行出现在两把武器上方。
+                    没有武器可调、或处于简洁模式（与附魔步进条一致，简洁模式只读）时不出现。 */}
+                {g.kind === "weapon" && hasWeaponDie && blockDetail.equipment && (
+                  <button
+                    type="button"
+                    className={"die-toggle" + (weaponDiceOpen ? " on" : "")}
+                    aria-expanded={weaponDiceOpen}
+                    aria-controls="equip-weapon-dice"
+                    title={weaponDiceOpen ? "收起伤害骰等级调整" : "展开伤害骰等级调整：体型、专长、职业特性对武器伤害骰的升降"}
+                    onClick={() => setWeaponDiceOpen((v) => !v)}
+                  >
+                    <span className="material-symbols-outlined die-toggle-ic">casino</span>
+                    变化伤害骰
+                    {weaponDiceAdjusted && !weaponDiceOpen && <span className="die-toggle-dot" title="已有伤害骰等级调整" aria-hidden="true" />}
+                    <span className="material-symbols-outlined die-toggle-caret">{weaponDiceOpen ? "expand_less" : "expand_more"}</span>
+                  </button>
+                )}
               </div>
+              {g.kind === "weapon" && weaponDiceOpen && blockDetail.equipment && (
+                <div id="equip-weapon-dice" className="power-grid weapon-dice-grid">
+                  {g.slots.map((s) => {
+                    const view = weaponDieOf(s.index);
+                    return (
+                      <div className="weapon-dice-cell" key={s.index}>
+                        {view && <WeaponDieStepper view={view} onChange={(step) => setWeaponDieStep(s.index, step)} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <EquipGroupSlots
                 slots={g.slots.map((s) => char.equipmentSlots[s.index])}
                 detail={blockDetail.equipment}
@@ -7549,6 +7720,9 @@ export default function CharacterSheet({
                 levelsOf={(i) => { const id = char.equipmentSlots[g.slots[i].index]; const e = id ? itemMap.get(id) : undefined; return e ? itemLevels(e.itemLevel) : []; }}
                 enhanceOf={(i) => char.equipmentEnhance[g.slots[i].index] ?? 1}
                 onEnhance={(i, tier) => setChar((c) => ({ ...c, equipmentEnhance: { ...c.equipmentEnhance, [g.slots[i].index]: tier } }))}
+                // 伤害骰等级：只给武器组（主手/副手）——展开时在组标题下方第一行调整，收起时靠大字骰旁的小角标提示
+                weaponDieOf={g.kind === "weapon" ? (i) => weaponDieOf(g.slots[i].index) : undefined}
+                dieExpanded={weaponDiceOpen && blockDetail.equipment}
                 freeOf={(i) => isItemFree(char, slotItemId(char, g.slots[i].index))}
                 onToggleFree={(i) => setChar((p) => toggleItemFree(p, slotItemId(p, g.slots[i].index)))}
               />
@@ -8156,6 +8330,8 @@ return (
               classGrantedFeatIds: [],
               classGrantedRitualIds: [],
               classGrantedRitualSources: {},
+              // 换职业后旧的混职防御选择不再适用：清空，按新职业的第一项选项重新计算
+              hybridDefenseChoices: {},
               powerSlots: slots,
               powerPoints: hybridPowerPoints({ classId: ids[0], classId2: ids[1], powerSlots: slots }, resolveClassId, resolvePowerId) ?? psionicPowerPoints(ids[0], p.level) ?? p.powerPoints,
             };
@@ -8388,7 +8564,7 @@ return (
           raceDefs={raceDefs}
           acKey={activeAcKey}
           heavyArmor={isHeavyArmor(char)}
-          className={classEntry ? cleanDisplayName(classEntry.name) : undefined}
+          className={classDetailLabel}
           raceName={raceEntry ? cleanDisplayName(raceEntry.name) : undefined}
           onClose={() => setDefDetailOpen(false)}
         />
@@ -8405,7 +8581,7 @@ return (
       )}
       {lifeDetailOpen && (
         <LifeDetailDialog
-          className={classEntry ? cleanDisplayName(classEntry.name) : undefined}
+          className={classDetailLabel}
           maxHpTotal={maxHpTotal}
           bloodiedTotal={bloodiedTotal}
           surgeValueTotal={surgeValueTotal}
@@ -8416,6 +8592,7 @@ return (
           level={char.level}
           conMod={stats.mods.con}
           baseSurges={cls?.surges ?? 0}
+          surgesFixed={cls?.surgesFixed ?? false}
           hpBonus={hpBonus}
           surgeBonus={surgeBonus}
           surgeValueBonus={surgeValueBonus}

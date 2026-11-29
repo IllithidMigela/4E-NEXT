@@ -10,7 +10,7 @@ import {
   cleanDisplayName,
   deriveStats,
   isHeavyArmor,
-  parseClassStats,
+  resolveClassStats,
   parseRaceDefenses,
   racialBonus,
   parseBuiltinTrainedSkills,
@@ -26,6 +26,7 @@ import {
 import { collectProficiencyTokens, isProficient } from "../sheet/proficiency";
 import { deriveDefenses, speedInfo } from "../sheet/defense";
 import { findBaseItem } from "../lib/baseitems";
+import { shiftDamageDie } from "../lib/damageDice";
 import { itemLevels, enhancementBonusForLevel } from "../lib/levelprices";
 
 export interface GlanceAttackLine {
@@ -174,22 +175,9 @@ export function useGlance(char: Character): GlanceData {
 
     // 属性：基础值 + 种族加值（与人物页 effectiveAbilities 同口径）
     const abilities = applyAbilityBonus(char.abilities, racialBonus(raceEntry, char.raceAbility2Choice));
-    // 职业数据：混职时两个职业的生命/回复力/防御加值相加（与人物页一致）
-    const cls: ClassStats | undefined = classEntry
-      ? (() => {
-          const a = parseClassStats(classEntry.sourceText);
-          if (!classEntry2) return a;
-          const b = parseClassStats(classEntry2.sourceText);
-          return {
-            baseHp: Math.floor(a.baseHp + b.baseHp),
-            hpPerLevel: Math.floor(a.hpPerLevel + b.hpPerLevel),
-            surges: Math.floor(a.surges + b.surges),
-            fort: a.fort + b.fort,
-            ref: a.ref + b.ref,
-            will: a.will + b.will,
-          };
-        })()
-      : undefined;
+    // 职业数据：混职时两个职业的生命/回复力/防御加值相加（与人物页一致，共用 resolveClassStats）；
+    // 混职吸血鬼的回复力固定 2 次、「+1强韧或意志」按角色所选防御计入
+    const cls: ClassStats | undefined = classEntry ? resolveClassStats(char, classEntry, classEntry2) : undefined;
     // 防御：与人物页共用 defense.ts（装备自动加值 + 职业特性加值 + AC 属性替换）
     const raceDefs = parseRaceDefenses(raceEntry?.sourceText ?? "");
     const defense = deriveDefenses(char, { classEntry, classEntry2, classes, featMap, itemMap });
@@ -254,7 +242,10 @@ export function useGlance(char: Character): GlanceData {
     const diceOf = (slot: number): string => {
       const baseId = char.baseItems[slot];
       const base = baseId ? findBaseItem(baseId) : undefined;
-      return base?.kind === "weapon" ? base.weapon?.dice ?? "" : "";
+      const weapon = base?.kind === "weapon" ? base.weapon : undefined;
+      if (!weapon) return "";
+      // 与人物页一致：叠加该槽位的「伤害骰等级」调整（体型/专长/特性）
+      return shiftDamageDie(weapon.dice, char.weaponDieSteps?.[slot] ?? 0, weapon.category);
     };
     const profTokens = collectProficiencyTokens({
       classText: classEntry?.sourceText,

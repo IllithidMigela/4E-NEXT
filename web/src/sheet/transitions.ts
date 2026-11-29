@@ -153,6 +153,8 @@ export function applyClassPick(char: Character, ids: string[], isHybrid: boolean
     classGrantedFeatIds: [],
     classGrantedRitualIds: [],
     classGrantedRitualSources: {},
+    // 换职业后旧的混职防御选择不再适用：清空，按新职业的第一项选项重新计算
+    hybridDefenseChoices: {},
     powerSlots,
     powerPoints:
       hybridPowerPoints({ classId: ids[0], classId2: ids[1], powerSlots }, (i) => maps.classById.get(i), (i) => maps.powerById.get(i)) ??

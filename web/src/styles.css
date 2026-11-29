@@ -425,10 +425,6 @@ body {
 .content { max-width: 1600px; }
 .app { padding-left: 76px; }
 
-/* 存档弹窗：窄屏时导出分组回单列（存档列表本身单列） */
-@media (max-width: 720px) {
-  .export-groups { grid-template-columns: minmax(0, 1fr); }
-}
 /* 视口过矮（横向手机/小窗）时压缩导航间距，配合竖向滚动避免挤压 */
 @media (max-height: 640px) {
   .side-bar { gap: 3px; padding-top: 8px; padding-bottom: 8px; }
@@ -499,15 +495,26 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 
 /* 角色信息（topbar 归入左栏） */
 .lt-cell .topbar { padding: 14px 16px; }
-.lt-cell .topbar .portrait-frame { width: 156px; height: 208px; }
-.lt-cell .topbar .portrait-col { width: 156px; gap: 12px; }
-.lt-cell .topbar .info-rows { gap: 16px; }
-.lt-cell .topbar .info-row { gap: 10px; }
+/* 立绘框锁 3:4，只按宽度算高度 —— 卡片被拉高时不会把立绘拉长。
+   列宽固定 180：顶部区一栏只有 450–570 宽，再宽会把右侧字段挤到 150 以下。 */
+.lt-cell .topbar .portrait-col { width: 180px; gap: 12px; }
+.lt-cell .topbar .portrait-frame { width: 100%; height: auto; aspect-ratio: 3 / 4; flex: none; }
+/* 双栏顶部区：每一组都按两列排 —— 组内字段左右边线因此跨组对齐在同一条竖向网格上。
+   顶部区一栏只有 450–570 宽，三列会把字段挤到 150 以下。 */
 .lt-cell .topbar .row-1 { grid-template-columns: minmax(0, 1fr); }
-.lt-cell .topbar .row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.lt-cell .topbar .row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lt-cell .topbar .row-2,
+.lt-cell .topbar .row-3,
 .lt-cell .topbar .row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.lt-cell .topbar .row-4 .field-wide { grid-column: span 2; }
+/* ≤1280 时顶部区改为上下堆叠、卡片占满整行：两列会撑到 460px 宽，字段空旷。
+   宽度够了（≥1001）就切四列；769–1000 仍用两列，再窄走手机端规则。 */
+@media (min-width: 1001px) and (max-width: 1280px) {
+  .lt-cell .topbar .row-2,
+  .lt-cell .topbar .row-3,
+  .lt-cell .topbar .row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 1280px) {
+  .lt-cell .topbar .portrait-col { width: 140px; gap: 8px; }
+}
 .layout-double .topbar-flex { gap: 14px; }
 .layout-double md-filled-text-field { --md-filled-text-field-input-text-size: 14px; --md-filled-text-field-label-text-size: 12px; }
 .layout-double md-filled-select { --md-filled-select-text-field-input-text-size: 14px; --md-filled-select-text-field-label-text-size: 12px; }
@@ -574,7 +581,6 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .portrait-col md-filled-text-field { width: 100%; }
 .portrait-col .stepper { justify-content: center; }
 .render-empty { color: var(--md-sys-color-on-surface-variant); opacity: 0.45; font-size: 14px; }
-.row-1 { grid-template-columns: 1fr; }
 .leveling-block .level-info { margin-top: 0; }
 
 /* 语言 + 行动点 */
@@ -667,7 +673,7 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .topbar-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .mode-toggle { width: 36px; height: 36px; border-radius: var(--md-sys-shape-corner-full); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
 .mode-toggle .material-symbols-outlined { font-size: 20px; }
-.render-field { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; min-height: 48px; justify-content: flex-end; }
+.render-field { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px; min-height: 42px; justify-content: flex-end; }
 .render-name { font-size: 12px; color: var(--md-sys-color-on-surface-variant); font-weight: var(--fw-label); }
 .render-value { font-size: 15px; font-weight: var(--fw-body); color: var(--md-sys-color-on-surface); }
 .render-wide { grid-column: span 2; }
@@ -717,42 +723,66 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .sorter-chip:active { cursor: grabbing; }
 .sorter-chip.drag-over { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); border-color: transparent; }
 .sorter-grip { font-size: 18px; color: var(--md-sys-color-on-surface-variant); margin-right: 1px; }
-/* 存档弹窗：上存档列表（全宽） + 下导出面板（统一沉底，MD3 纵向布局） */
-.dialog-save-layout { display: flex; flex-direction: column; gap: 16px; align-items: stretch; }
-.dialog-save-list { min-width: 0; }
-/* 存档面板顶部的「导入存档 / 新建人物卡」：从弹窗底部搬到列表面板上方，
-   这样导引模式把整块面板就地嵌进页面时，两个动作也在同一屏里够得着
-   （见 components/SavePanel.tsx —— 弹窗与导引共用这一个组件）。 */
-.save-panel-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-/* 存档列表维持单列，导出的两分组在其下方左右并排 */
-.dialog-save-export { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px; border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-high); }
+/* 存档弹窗：左列存档列表 + 右列导出面板；窄屏回单列 */
+.dialog-save-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr); gap: 24px; align-items: start; }
+.dialog-save-list { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.save-panel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.save-panel-count { font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
+.save-panel-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.dialog-save-export {
+  display: flex; flex-direction: column; gap: 16px; padding: 20px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-low);
+}
+.export-heading { display: flex; align-items: flex-start; gap: 12px; }
+.export-heading-icon { flex: none; font-size: 22px; color: var(--md-sys-color-primary); }
+.export-heading-text { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .dialog-save-export-title { font-size: 16px; font-weight: var(--fw-heading); color: var(--md-sys-color-on-surface); }
 .dialog-save-export-sub { margin: 0; font-size: 12px; color: var(--md-sys-color-on-surface-variant); line-height: 1.5; }
-/* 导出分组（角色卡图片 / 存档备份）：下方面板内左右并排，窄屏时上下堆叠 */
-.export-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-.export-group {
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+.export-group { display: flex; flex-direction: column; gap: 10px; }
+.export-group-head { display: flex; align-items: center; gap: 8px; }
+.export-group-head .material-symbols-outlined { font-size: 18px; color: var(--md-sys-color-primary); }
+.export-group-label { font-size: 14px; font-weight: var(--fw-subheading); color: var(--md-sys-color-on-surface); }
+.export-group .hint { margin: 0; line-height: 1.6; }
+.export-group md-filled-button, .export-group md-filled-tonal-button { align-self: flex-start; }
+.export-format-seg { display: flex; width: 100%; }
+.export-format-seg .md3-seg-btn { flex: 1 1 0; }
+.export-mode-list { display: flex; flex-direction: column; gap: 4px; }
+.export-mode {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
   border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-surface-container);
+  cursor: pointer;
+  transition: background-color var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
 }
-.export-group-label { font-size: 13px; font-weight: var(--fw-subheading); color: var(--md-sys-color-primary); }
-.export-group .hint { margin: 0; }
-.export-group md-filled-button, .export-group md-outlined-button { align-self: flex-start; margin-top: auto; }
-.export-format-row { display: flex; gap: 8px; flex-wrap: wrap; }
-/* MD3 分段式按钮（segmented button）：选中段为二次容器色，未选中为描边 */
-.export-format-btn {
-  flex: 1 1 0;
-  min-width: 0; height: 36px; padding: 0 14px;
-  border: 1px solid var(--md-sys-color-outline);
-  border-radius: var(--md-sys-shape-corner-extra-large);
-  background: transparent; color: var(--md-sys-color-on-surface-variant);
-  cursor: pointer; font: inherit; font-size: 13px; font-weight: var(--fw-label);
-  transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard), color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard), border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+.export-mode:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent); }
+.export-mode.selected { background: var(--md-sys-color-secondary-container); }
+.export-mode md-radio {
+  flex: none; margin-top: 1px;
+  --md-radio-selected-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-radio-selected-hover-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-radio-selected-focus-icon-color: var(--md-sys-color-on-secondary-container);
+  --md-radio-selected-pressed-icon-color: var(--md-sys-color-on-secondary-container);
 }
-.export-format-btn:hover { background: var(--md-sys-color-surface-container-highest); }
-.export-format-btn.active { background: var(--md-sys-color-secondary-container); border-color: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.dialog-save-export .crop-btn { align-self: flex-start; }
+.export-mode-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.export-mode-title { font-size: 13px; font-weight: var(--fw-subheading); color: var(--md-sys-color-on-surface); }
+.export-mode-desc { font-size: 12px; line-height: 1.5; color: var(--md-sys-color-on-surface-variant); }
+.export-mode.selected .export-mode-title,
+.export-mode.selected .export-mode-desc { color: var(--md-sys-color-on-secondary-container); }
+.export-mode.selected .export-mode-desc { opacity: 0.8; }
+.export-resource-summary {
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+.export-resource-total { font-size: 12px; font-weight: var(--fw-label); color: var(--md-sys-color-primary); }
+.export-resource-breakdown { font-size: 12px; line-height: 1.6; color: var(--md-sys-color-on-surface-variant); }
+.export-progress { margin: 0; }
+.export-error { margin: 0; font-size: 12px; line-height: 1.5; color: var(--md-sys-color-error); }
+/* 存档弹窗：窄屏时导出面板回落到列表下方 */
+@media (max-width: 920px) {
+  .dialog-save-layout { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+}
 .preset-list { display: flex; flex-direction: column; gap: 8px; }
 .preset-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-medium); background: var(--md-sys-color-surface-container-low); cursor: pointer; text-align: left; font-family: inherit; }
 .preset-item:hover { background: var(--md-sys-color-surface-container-high); }
@@ -767,19 +797,31 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .mb-pair { display: flex; flex-direction: column; gap: 6px; }
 .mb-pair-item { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; padding: 4px 2px; }
 .mb-pair-value { font-weight: 700; font-size: 16px; }
-.defense-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* minmax(0, 1fr)：列宽必须可以被压到内容以下。
+   双栏顶部区在 1281–1400px 一带每格只剩 70px 出头，用 1fr 时列的 min-content
+   （标签 + 数字框的最小宽度）会把网格顶得比卡片还宽，防御格直接压出卡片边缘。 */
+.defense-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .defense-item { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-small); background: var(--md-sys-color-surface-container); font-size: 13px; }
 .defense-value { font-size: 22px; font-weight: 700; }
 /* 单栏：总值下两栏（左 3 右 2） */
 .def-bonus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); gap: 4px 10px; margin-top: 6px; }
-.def-bonus-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; }
-.def-bonus-item input { width: 44px; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); font-size: 12px; text-align: center; font-family: inherit; -moz-appearance: textfield; }
+.def-bonus-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; min-width: 0; }
+/* 数字框可以被压缩：双栏顶部区收窄时（约 1300px 上下）每格只剩 70px 出头，
+   标签 24 + 间距 6 + 输入框 44 已经把 44px 的固定宽度顶出格子和卡片外。
+   给 min-width: 0 让它随格子缩，桌面宽度下仍是 44px，行为不变。 */
+.def-bonus-item input { width: 44px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid var(--md-sys-color-outline-variant); border-radius: var(--md-sys-shape-corner-extra-small); background: var(--md-sys-color-surface-container); color: var(--md-sys-color-on-surface); font-size: 12px; text-align: center; font-family: inherit; -moz-appearance: textfield; }
 .def-bonus-item input::-webkit-outer-spin-button, .def-bonus-item input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 /* 只读「其他」输入框（样式与其它加值一致）：显示详情右栏自定义列合计，点击进入详情界面编辑 */
 .def-bonus-item.def-other-item input { cursor: pointer; }
 .def-bonus-item.def-other-item input:focus { outline: 2px solid var(--md-sys-color-primary); outline-offset: 1px; }
 /* 双栏：竖着排一排 */
 .layout-double .def-bonus { display: flex; flex-direction: column; gap: 5px; }
+/* 混职职业的「+1强韧或意志」：由玩家指定加到哪一项防御（抵御面板下方一行一个职业） */
+.hybrid-def-choice { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--md-sys-color-outline-variant); }
+.hybrid-def-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--md-sys-color-on-surface-variant); min-width: 0; }
+.hybrid-def-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hybrid-def-row .rb-select { width: auto; min-width: 64px; height: 28px; font-size: 12px; flex: 0 0 auto; }
+.hybrid-def-value { font-weight: var(--fw-label); color: var(--md-sys-color-on-surface); flex: 0 0 auto; }
 .def-bonus-total { font-size: 11px; font-weight: var(--fw-label); color: var(--md-sys-color-primary); margin-top: 2px; }
 /* 面板「其他」只读合计：数据来自详情右栏自定义列，点击展开详情弹窗 */
 .def-bonus-link { align-self: center; border: 1px dashed var(--md-sys-color-outline-variant); background: transparent; padding: 2px 10px; border-radius: var(--md-sys-shape-corner-extra-small); font-size: 11.5px; font-weight: var(--fw-label); color: var(--md-sys-color-primary); font-family: inherit; cursor: pointer; margin-top: 4px; }
@@ -842,11 +884,12 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .def-detail-title { font-size: 14px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .def-detail-total { font-size: 20px; font-weight: 700; color: var(--md-sys-color-primary); }
 .def-detail-rows { display: flex; flex-direction: column; gap: 3px; }
-.def-detail-row { display: flex; gap: 8px; font-size: 12.5px; color: var(--md-sys-color-on-surface-variant); }
+.def-detail-row { display: flex; gap: 8px; font-size: 12.5px; color: var(--md-sys-color-on-surface-variant); min-width: 0; }
 .def-detail-row.auto { color: var(--md-sys-color-on-surface); }
 .def-detail-row.total { border-top: 1px solid var(--md-sys-color-outline-variant); margin-top: 6px; padding-top: 6px; font-weight: 700; color: var(--md-sys-color-on-surface); }
-.ddr-label { text-align: left; white-space: nowrap; }
-.ddr-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 标签可以长（如混职两个职业名的「职业加值」行）：允许省略号，否则四列详情里会长出格子 */
+.ddr-label { text-align: left; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ddr-value { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; flex: 0 0 auto; }
 /* 属性详情弹窗：调整值徽标（标题右侧，主色小字） */
 .attr-detail-mod { font-size: 12px; font-weight: 700; color: var(--md-sys-color-primary); }
 /* 技能详情弹窗：受训徽标（技能名右侧） */
@@ -944,12 +987,13 @@ md-filled-text-field, md-filled-select { min-width: 0; }
 .portrait-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .portrait-placeholder { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--md-sys-color-on-surface-variant); font-size: 13px; }
 .portrait-placeholder .material-symbols-outlined { font-size: 40px; }
-.info-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+/* 信息区分组：组内一行行排、组与组之间留一档间距（见 .info-rows 的 gap） */
+.info-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 20px; }
 .info-row { display: grid; gap: 10px; align-items: end; }
-.row-1 { grid-template-columns: 2fr 1fr 1fr; }
+.row-1 { grid-template-columns: minmax(0, 1fr); }
 .row-2 { grid-template-columns: repeat(4, 1fr); }
 .row-3 { grid-template-columns: repeat(5, 1fr); }
-.row-4 { grid-template-columns: repeat(4, 1fr); }
+.row-4 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .info-row md-filled-select { width: 100%; }
 .info-row md-filled-text-field { width: 100%; }
 .field-big md-filled-text-field {
@@ -1525,6 +1569,38 @@ html[data-skin] {
 .enhance-sub { font-size: 11px; color: var(--md-sys-color-on-surface-variant); }
 .enhance-main { font-size: 16px; font-weight: var(--fw-display); color: var(--md-sys-color-primary); }
 .enhance-stepper .sg-step:disabled { opacity: 0.35; cursor: default; }
+/* 武器组「变化伤害骰」：组标题上的折叠按钮 + 展开后占据武器组第一行的两条步进条。
+   步进条与下方两列武器共用同一套列宽（.power-grid），所以控制天然对齐到每一只手；
+   收起时不占行，只在基础武器块的大字骰后留一颗小角标（.bi-dice-step）+ 按钮上的小圆点。 */
+.die-toggle { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--md-sys-shape-corner-full); background: transparent; color: var(--md-sys-color-on-surface-variant); font-family: inherit; font-size: 11.5px; cursor: pointer; }
+.die-toggle:hover { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); }
+.die-toggle.on { background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-primary); }
+.die-toggle-ic { font-size: 15px; }
+.die-toggle-caret { font-size: 16px; }
+.die-toggle-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--md-sys-color-primary); }
+.weapon-dice-grid { margin-bottom: 8px; }
+.weapon-dice-cell { min-width: 0; }
+/* 步进条的标签不换行：换行会把同一行两只手的盒子撑成一高一矮（双栏窄列最容易触发） */
+.die-stepper .enhance-sub { white-space: nowrap; }
+/* 复位钉在盒子右边、竖直居中：−/+ 与中间的大字骰始终按盒子居中，出没复原按钮都不会左右跳；
+   单栏/整行铺开时 ↺ 也稳稳落在行尾，不会挤着内容。 */
+.die-stepper { position: relative; }
+.die-reset { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: none; border-radius: 50%; background: transparent; color: var(--md-sys-color-on-surface-variant); font-size: 13px; line-height: 1; cursor: pointer; }
+.die-reset:hover { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-primary); }
+/* 961–1250：双栏布局下装备面板只剩 ~340px，主手/副手各 ~165–235px。
+   收一档尺寸（按钮 24 / 间距 4 / 标签 10px），让居中的内容与行尾的 ↺ 在窄列里不重叠、不换行。
+   只锁 .layout-double 的窄列：单栏、手机端（≤768，走 styles.mobile.css 的 34px 触控钮）都不受影响。 */
+@media (min-width: 961px) and (max-width: 1250px) {
+  .layout-double .die-stepper { gap: 3px; padding: 4px 5px; }
+  .layout-double .die-stepper .sg-step { width: 24px; height: 24px; font-size: 12px; }
+  .layout-double .die-stepper .enhance-sub { font-size: 9.5px; }
+  .layout-double .die-stepper .enhance-main { font-size: 15px; }
+  .layout-double .die-stepper .die-reset { right: 3px; width: 20px; height: 20px; font-size: 12px; }
+}
+/* 收起后仍能看出某只手调整过伤害骰：大字骰右上角的小角标（+1 / −2） */
+.bi-dice-step { margin-left: 3px; font-size: 10px; font-weight: 600; vertical-align: super; color: var(--md-sys-color-primary); }
+/* 简洁模式：调整过伤害骰时，在基础武器名后补一个当前骰子，避免切到简洁模式后看不出被动过 */
+.compact-die { flex: none; font-size: 11px; color: var(--md-sys-color-primary); }
 .money-click { border: none; background: transparent; padding: 0; text-align: left; cursor: pointer; font-family: inherit; }
 .money-click:hover { color: var(--md-sys-color-primary); }
 .money-detail-list { display: flex; flex-direction: column; gap: 6px; }
@@ -1804,11 +1880,11 @@ md-dialog.sheet-dialog {
 md-dialog.sheet-dialog-xw {
   max-width: min(1000px, calc(100% - 48px));
 }
-/* 存档弹窗：进一步加宽，为存档列表与下方导出双板块留出横向空间 */
+/* 存档弹窗：进一步加宽，为左侧列表与右侧导出面板留出横向空间 */
 md-dialog.sheet-dialog.sheet-dialog-save {
-  max-width: min(1240px, calc(100% - 48px));
-}
-md-dialog.sheet-dialog .sheet-dialog-head {
+  width: min(1120px, calc(100% - 48px));
+  max-width: min(1120px, calc(100% - 48px));
+}md-dialog.sheet-dialog .sheet-dialog-head {
   --sheet-dialog-head-color: var(--md-sys-color-primary);
   display: flex;
   align-items: baseline;
@@ -2051,9 +2127,69 @@ md-dialog.sheet-dialog-xw .picker-cards {
 
 
 /* 双栏顶部行：角色信息 | 数值区 并排，保证威能/装备顶端对齐 */
-.layout-top-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.layout-top-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 .layout-top-row .lt-cell { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .layout-top-row .stat-layout { margin: 0; }
+
+/* ================================================================
+   顶部区左右等高（角色信息 | 角色数值）
+   ----------------------------------------------------------------
+   两块面板的内容高度天生不相等，而且随「编辑 / 渲染」两种模式翻面：
+   编辑态里抵御块带着 5 行加值输入（高），渲染态只剩 4 个数字（矮）；
+   角色信息那侧则由立绘列的高度定死，几乎不变。于是两种模式下谁高谁矮正好相反，
+   以前的结果是：编辑态右列底部凹进一块、渲染态右侧整块比左侧矮 120px。
+
+   做法：
+   1) 顶部行两格都撑满（align-items: stretch），格内那张卡片再撑满格子 ——
+      两块的下沿自然落到同一条线上，谁高由内容决定，模式切换、改等级、换装备都不会错位。
+   2) 左卡内部跟着撑，但**不摊平行距**：信息区保留原有分组（姓名 / 出身 / 身体 / 归属 / 语言），
+      组内 10dp、组间 20dp 两档固定间距；双栏时每一组都按两列排，字段左右边线跨组对齐。
+      立绘列同样分两组：立绘 + 等级 + 经验 是身份组（12dp 固定），
+      行动点 / 里程碑 / 灵能点钉在列底 —— 立绘框锁 3:4，任何时候都不会被拉长。
+   3) 右卡：三列里列尾那块（属性 / 抵御 / 生命）吸收该列余量（沿用 .mini-block.tall 的老约定），
+      块内用 space-evenly 把多出来的高度匀到行与行之间。
+   ================================================================ */
+.layout-top-row > .lt-cell > .block { flex: 1 1 auto; min-height: 0; }
+/* 左卡：卡片撑满后内部跟着撑（.topbar 本身不是 flex，.topbar-flex 撑不起来） */
+.layout-top-row .lt-cell > .topbar { display: flex; flex-direction: column; }
+.layout-top-row .lt-cell > .topbar > .topbar-flex { flex: 1 1 auto; min-height: 0; }
+/* 立绘列分两组：立绘 + 等级 + 经验 是「身份 / 成长」组（12dp 固定间距），
+   行动点 / 里程碑 / 灵能点 是「行动资源」组 —— 两组之间用一条 1dp 分隔线（MD3 的 divider）分开，
+   资源组再吃掉这一列剩下的高度（三行均分），列底就不会吊着一段空白。
+   这里不用描边容器：卡里再套一个卡片（border + 容器色）在 MD3 里是重复描边，也会抢走数值的注意力。 */
+.lt-cell .topbar .portrait-col { justify-content: flex-start; }
+.lt-cell .topbar .portrait-col > .resource-panel {
+  flex: 1 1 auto;
+  /* 分隔线的位置由 JS 实测后写进 margin-top：要落在右侧「体重 / 视觉」那一行的底边上。
+     两栏是各自独立的排版流，行高随模式 / 宽度 / 内容变化，固定值对不准（见 CharacterSheet 的对齐 effect）。 */
+  margin-top: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  background: none;
+  justify-content: space-evenly;
+  gap: 0;
+}
+
+
+/* 右卡：三列各自撑满，列尾数值块吸收余量 */
+.stats-block { display: flex; flex-direction: column; }
+/* 与左卡（.lt-cell .topbar 的 14/16）保持同一档内边距：
+   双栏下 .layout-double .block 会把所有板块压成 10/12，两块并排时内边距不一致会显得错位 */
+.layout-double .stats-block { padding: 14px 16px; }
+.stats-block > .stat-layout { flex: 1 1 auto; min-height: 0; margin: 0; }
+.stats-block .mini-block:last-child { flex: 1 1 auto; }
+/* 余量在块内「匀开」而不是把格子拉大：
+   属性 3 行能力格、抵御 2×2 防御格、生命 4 行数值都保持自己的尺寸，
+   多出来的高度按 space-evenly 摊到行与行之间（上下也留一份），
+   看起来是三列竖向节奏一致，而不是几块被撑大的空盒子。
+   渲染态最吃这一条：抵御块少了 5 行加值输入，只有 172 高，要撑到 400 才够，
+   直接把格子拉到 1fr 会变成四个空心大框。 */
+.stats-block .ability-table { flex: 1 1 auto; align-content: space-evenly; }
+.stats-block .ability-col { justify-content: center; }
+.stats-block .defense-grid { flex: 1 1 auto; align-content: space-evenly; }
+.stats-block .defense-item { justify-content: center; }
+.stats-block .health-list { flex: 1 1 auto; justify-content: space-evenly; }
 
 /* 优异法器卡片（复用精制品强调样式） */
 .base-picker-card.masterwork { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-surface-container-high); }
@@ -2591,14 +2727,12 @@ html[data-font="serif"] {
   .lt-cell .topbar .portrait-col { width: 100%; }
   .lt-cell .topbar .portrait-frame { width: 116px; height: 156px; }
 
-  /* 顶栏信息行：减少列数，避免字段过窄 */
+  /* 顶栏信息行：手机端是单栏，没有 .lt-cell —— 必须直接命中 .info-row，
+     否则会沿用桌面的 4/5 列（390px 下字段只剩 60–80px，标签被逐字折断） */
   .info-row { gap: 8px; }
-  .info-row.row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .info-row.row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .info-row.row-2,
+  .info-row.row-3,
   .info-row.row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .lt-cell .topbar .row-2,
-  .lt-cell .topbar .row-3,
-  .lt-cell .topbar .row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* 属性/防御/战斗/资源等网格塌缩 */
   .stat-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0; }
@@ -2700,18 +2834,26 @@ html[data-font="serif"] {
 .ple-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .ple-board-double { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
+/* 栏位容器 = MD3 的描边容器（outlined container）：1dp 实线 outline-variant 描边 + 低层级容器色，
+   与盒内的板块行（surface-container-high、small 圆角）靠色调和圆角（medium 对 small）分出层级。
+   MD3 规范里没有虚线边框，空态 / 放置区也不用 dash 表达，所以这里一律用实线。 */
 .ple-zone {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 6px;
   padding: 8px;
-  border: 1px dashed var(--md-sys-color-outline-variant);
+  border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-low);
   transition: border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard), background var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
 }
+/* 放置态：描边转 primary、底色转 primary-container（与板块行的拖动高亮同色系），
+   MD3 用 primary 表达「激活 / 目标」，比虚线更明确 */
 .ple-zone.drag-over { border-color: var(--md-sys-color-primary); background: var(--md-sys-color-primary-container); }
+.ple-zone.drag-over .ple-zone-name,
+.ple-zone.drag-over .ple-zone-hint,
+.ple-zone.drag-over .ple-empty { color: var(--md-sys-color-on-primary-container); }
 .ple-zone-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .ple-zone-name { font-size: 12px; font-weight: var(--fw-label); color: var(--md-sys-color-on-surface-variant); }
 .ple-zone-hint { font-size: 11px; color: var(--md-sys-color-on-surface-variant); opacity: .8; }

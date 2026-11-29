@@ -12,6 +12,7 @@ import SheetDialog from "./components/SheetDialog";
 import { FilledButton, TextButton } from "./components/md";
 import { useGlance } from "./overview/derive";
 import GlanceVitals from "./overview/GlanceVitals";
+import GlanceNote from "./overview/GlanceNote";
 import { GlanceAbilities, GlanceAttacks, GlanceDefenses, type RollAct } from "./overview/GlanceCombat";
 import { rollExpr, fmtSigned, type RollResult } from "./overview/dice";
 import { GlanceFeats, GlanceItems, GlancePowers, featUsageTag } from "./overview/GlanceResources";
@@ -247,6 +248,8 @@ export default function OverviewView({ layout, char, setChar }: Props) {
             <GlanceFeats char={char} setChar={setChar} d={d} />
             <GlanceItems char={char} setChar={setChar} d={d} />
           </div>
+          {/* 备注通栏收在面板最底部：跑团时随手记的东西，不挤占上面几块的比例 */}
+          <GlanceNote char={char} setChar={setChar} />
         </div>
       </div>
 

@@ -1,4 +1,5 @@
 import { findBaseItem, BASE_ARMORS } from "../lib/baseitems";
+import type { Entry } from "../data/types";
 
 export type AbilityKey = "str" | "con" | "dex" | "int" | "wis" | "cha";
 
@@ -146,7 +147,7 @@ export function migrateCharacter(c: Partial<Character>): Character {
   dm.fort.other = 0;
   dm.ref.other = 0;
   dm.will.other = 0;
-  return {
+  const migrated: Character = {
     ...base,
     portraitOriginal: (base as { portraitOriginal?: string | null }).portraitOriginal ?? null,
     portraitCropped: (base as { portraitCropped?: string | null }).portraitCropped ?? null,
@@ -166,6 +167,8 @@ export function migrateCharacter(c: Partial<Character>): Character {
     featSlots: base.featSlots ?? [],
     featChoices: (base as { featChoices?: Record<number, string> }).featChoices ?? {},
     classFeatureChoices: (base as { classFeatureChoices?: Record<string, string> }).classFeatureChoices ?? {},
+    // 混职防御加值的选择（旧存档没有这个字段 → 空对象，按各职业的第一项选项计算）
+    hybridDefenseChoices: (base as { hybridDefenseChoices?: Record<string, ClassDefenseKey> }).hybridDefenseChoices ?? {},
     equipmentSlots: (base.equipmentSlots ?? []).slice(0, 12), // 原下标 12（奇物）已迁移至 wondrousSlots
     adventureItems: base.adventureItems && base.adventureItems.length ? base.adventureItems.map((x) => (typeof x === "string" ? { name: x, cost: 0 } : (x as { name: string; cost: number }))) : [{ name: "", cost: 0 }, { name: "", cost: 0 }],
     money: base.money ?? { earned: 0, spent: 0 },
@@ -175,6 +178,8 @@ export function migrateCharacter(c: Partial<Character>): Character {
       ? { level: base.standardShopping.level }
       : undefined,
     equipmentEnhance: base.equipmentEnhance ?? {},
+    // 伤害骰等级调整（键 = 装备槽位下标，值 = 提升/降低的级数；0/缺省 = 基础骰）
+    weaponDieSteps: (base as { weaponDieSteps?: Record<number, number> }).weaponDieSteps ?? {},
     otherSlots: base.otherSlots ?? [],
     consumableSlots: base.consumableSlots ?? [],
     wondrousSlots: (() => {
@@ -230,7 +235,13 @@ export function migrateCharacter(c: Partial<Character>): Character {
     powerPoints: base.powerPoints ?? 0,
     // 旧存档没有 glance / 字段结构变过（defTemp 由数字改为四防对象）：统一走归一化
     glance: normGlance(base.glance),
+    // 速览页备注：传入**原始存档**（不是补过默认值的 base）—— 只有原存档里没有 glanceNotes
+    // 这把键时才回落旧字段，否则删空的备注会被旧字符串重新填回来。
+    glanceNotes: normGlanceNotes(c),
   };
+  // 旧字段 glanceNote 已被 glanceNotes 取代：从存档对象里摘掉，免得每张迁移过的卡都拖着一段不再读的字符串
+  delete (migrated as Partial<Character> & { glanceNote?: string }).glanceNote;
+  return migrated;
 }
 
 export interface Character {
@@ -254,6 +265,8 @@ export interface Character {
   classId?: string;
   classId2?: string;
   hybrid?: boolean;
+  /** 混职职业「选择型防御加值」的选择（键 = 混职职业 id，值 = 强韧/反射/意志；未选时取该职业的第一项） */
+  hybridDefenseChoices?: Record<string, ClassDefenseKey>;
   paragonPathId?: string;
   /** 典范之道自动授予到典范槽位的威能 id（换典范/降级时据此清理；选择池型为空） */
   paragonGrantedPowerIds?: string[];
@@ -280,6 +293,10 @@ export interface Character {
   /** 标准购物开关：{ level } = 已开启并用该等级查「标准起始装备总值」；undefined = 未开启 */
   standardShopping?: { level: number };
   equipmentEnhance: Record<number, number>;
+  // 伤害骰等级调整：键 = 装备槽位下标（0/1 = 主手/副手），值 = 相对基础伤害骰提升的级数
+  // （负数 = 降低）。体型放大、专长/职业特性「伤害骰提升一级」之类都记在这里，
+  // 换武器后调整仍跟槽位走；未记录的槽位视为 0 级。
+  weaponDieSteps?: Record<number, number>;
   baseItems: Record<number, string>;
   otherSlots: (string | undefined)[];
   consumableSlots: (string | undefined)[];
@@ -334,6 +351,9 @@ export interface Character {
   milestones: number; // 里程碑记录
   powerPoints: number; // 灵能点
   glance: GlanceState; // 速览页临时追踪状态
+  // 速览页「备注」：玩家手动添加的小胶囊（当前条件、临时加值、DM 现场裁定），可增、可改、可删。
+  // 不入 GlanceState —— 那是「休息就归零」的临时状态，备注属于玩家内容，休整后要继续留着。
+  glanceNotes: string[];
 }
 
 // 人物创建：四个 Markdown 栏位
@@ -378,6 +398,20 @@ export function normGlance(raw: Partial<GlanceState> | undefined): GlanceState {
   return { ...base, ...raw, defTemp };
 }
 
+/**
+ * 速览备注归一化：数组只留非空字符串。
+ * 早期版本（尚未发布）曾把整段手记存成一个字符串 glanceNote。
+ * 只在**存档里根本没有 glanceNotes 字段**时才回落到旧字段 —— 用「数组为空」判断的话，
+ * 玩家把备注全删光后旧字符串又会冒出来（实测踩过），删掉的东西不该复活。
+ */
+function normGlanceNotes(c: Partial<Character> & { glanceNote?: unknown }): string[] {
+  if (Array.isArray(c.glanceNotes)) {
+    return c.glanceNotes.filter((n): n is string => typeof n === "string" && n.trim() !== "");
+  }
+  const legacy = typeof c.glanceNote === "string" ? c.glanceNote.trim() : "";
+  return legacy ? [legacy] : [];
+}
+
 export function defaultCharacter(): Character {
   // 购点法起始数组 10 10 10 10 10 8：8 落在随机一项属性上（每张新卡不同）
   const lowKey = ABILITY_KEYS[Math.floor(Math.random() * ABILITY_KEYS.length)];
@@ -408,10 +442,12 @@ export function defaultCharacter(): Character {
     featSlots: [],
     featChoices: {},
     classFeatureChoices: {},
+    hybridDefenseChoices: {},
     equipmentSlots: [],
     adventureItems: [{ name: "", cost: 0 }, { name: "", cost: 0 }],
     money: { earned: 0, spent: 0 },
     equipmentEnhance: {},
+    weaponDieSteps: {},
     baseItems: {},
     otherSlots: [],
     consumableSlots: [],
@@ -446,6 +482,7 @@ export function defaultCharacter(): Character {
     milestones: 0,
     powerPoints: 0,
     glance: emptyGlance(),
+    glanceNotes: [],
   };
 }
 
@@ -708,24 +745,124 @@ export interface ClassStats {
   baseHp: number;
   hpPerLevel: number;
   surges: number;
+  /** surges 已是最终次数（混职吸血鬼「你都只有2次恢复力」）：不再加体质调整值 */
+  surgesFixed?: boolean;
   fort: number;
   ref: number;
   will: number;
 }
 
-export function parseClassStats(text: string): ClassStats {
+// —— 职业「防御加值」行：固定加值 + 选择型加值 ——
+// 普通职业写作「+1强韧，+1反射」；混职职业按混职规则只给一项加值，部分职业还让玩家指定加到哪一项
+// （如混职吸血鬼「+1强韧或意志」、混职神罚使「+1强韧，反射，或意志」）。混职规则原文：
+// 「你同时获得两个混职职业的防御加值。在相同防御上的加值会累加。一些混职职业会让你选择将加值加到哪一项防御上。」
+export type ClassDefenseKey = "fort" | "ref" | "will";
+export const CLASS_DEFENSE_ZH: Record<ClassDefenseKey, string> = { fort: "强韧", ref: "反射", will: "意志" };
+
+export interface ClassDefenseSpec {
+  fixed: Record<ClassDefenseKey, number>;
+  /** 选择型加值：value 加到 options 中的一项（由玩家选择，缺省取第一项） */
+  choose?: { value: number; options: ClassDefenseKey[] };
+}
+
+const DEFENSE_KEY_OF: Record<string, ClassDefenseKey> = { 强韧: "fort", 反射: "ref", 意志: "will" };
+
+/** 解析「''防御加值：''…」行：固定加值（+1强韧，+1反射）与选择型加值（+1强韧或意志）。 */
+export function parseClassDefenseSpec(text: string): ClassDefenseSpec {
+  const fixed: Record<ClassDefenseKey, number> = { fort: 0, ref: 0, will: 0 };
+  const line = (text.match(/防御加值[：:]\s*''?([^\n]*)/)?.[1] ?? "").replace(/''/g, "").trim();
+  if (!line) return { fixed };
+  const pluses = [...line.matchAll(/\+(\d+)\s*(强韧|反射|意志)/g)];
+  // 选择型：整行只有一种加值数值，用「或」列出可选的防御（混职职业的写法）
+  if (line.includes("或") && new Set(pluses.map((m) => m[1])).size <= 1) {
+    const options: ClassDefenseKey[] = [];
+    for (const m of line.matchAll(/强韧|反射|意志/g)) {
+      const key = DEFENSE_KEY_OF[m[0]];
+      if (key && !options.includes(key)) options.push(key);
+    }
+    if (options.length) return { fixed, choose: { value: Number(pluses[0]?.[1] ?? 1), options } };
+  }
+  for (const m of pluses) fixed[DEFENSE_KEY_OF[m[2]]] = Number(m[1]);
+  return { fixed };
+}
+
+/** 把防御加值规格落到具体防御：选择型取玩家所选（未选/非法时取第一项）。 */
+export function applyClassDefense(spec: ClassDefenseSpec, choice?: ClassDefenseKey): Record<ClassDefenseKey, number> {
+  const out = { ...spec.fixed };
+  if (spec.choose) {
+    const pick = choice && spec.choose.options.includes(choice) ? choice : spec.choose.options[0];
+    out[pick] += spec.choose.value;
+  }
+  return out;
+}
+
+// 每日回复力：「9 + 体质调整值」（普通职业，之后再加体质调整值）／裸数值（混职职业，按混职规则两个职业相加后
+// 再加一次体质调整值）／「你都只有2次恢复力」（混职吸血鬼，最终次数固定，不再相加、也不加体质调整值）。
+// 普通职业写成裸数值时（如吸血鬼「每日回复力：2」）同样是最终次数：只有写「+ 体质调整值」的职业才加体质调整值。
+export function parseClassSurges(text: string, hybridClass = false): { value: number; fixed: boolean } {
+  const line = (text.match(/每日回复力[：:]\s*''?([^\n]*)/)?.[1] ?? "").replace(/''/g, "").trim();
+  if (!line) return { value: 0, fixed: false };
+  const num = (s: string) => parseFloat(s);
+  if (line.includes("体质调整值")) {
+    const m = line.match(/(\d+(?:\.\d+)?)/);
+    return { value: m ? num(m[1]) : 0, fixed: false };
+  }
+  const only = line.match(/(?:只有|仅有)\s*(\d+(?:\.\d+)?)\s*次/);
+  if (only) return { value: num(only[1]), fixed: true };
+  const bare = line.match(/^(\d+(?:\.\d+)?)/);
+  if (bare) return { value: num(bare[1]), fixed: !hybridClass };
+  const any = line.match(/(\d+(?:\.\d+)?)/);
+  return { value: any ? num(any[1]) : 0, fixed: false };
+}
+
+export interface ClassStatsOptions {
+  /** 选择型防御加值的玩家选择（如混职吸血鬼「+1强韧或意志」选了意志） */
+  defenseChoice?: ClassDefenseKey;
+  /** 该条目是混职版本（Entry.hybrid === "是"）：混职职业的裸数值回复力要与另一职业相加后再加体质调整值 */
+  hybridClass?: boolean;
+}
+
+export function parseClassStats(text: string, opts: ClassStatsOptions = {}): ClassStats {
   const pick = (re: RegExp): number => {
     const m = text.match(re);
     return m ? parseFloat(m[1]) : 0;
   };
+  const surges = parseClassSurges(text, !!opts.hybridClass);
+  const def = applyClassDefense(parseClassDefenseSpec(text), opts.defenseChoice);
   return {
     baseHp: pick(/起始HP：[^0-9]*(\d+(?:\.\d+)?)/),
     hpPerLevel: pick(/每级增加HP：[^0-9]*(\d+(?:\.\d+)?)/),
-    surges: pick(/每日回复力：[^0-9]*(\d+(?:\.\d+)?)/),
-    fort: pick(/\+(\d+(?:\.\d+)?)强韧/),
-    ref: pick(/\+(\d+(?:\.\d+)?)反射/),
-    will: pick(/\+(\d+(?:\.\d+)?)意志/),
+    surges: surges.value,
+    ...(surges.fixed ? { surgesFixed: true } : {}),
+    fort: def.fort,
+    ref: def.ref,
+    will: def.will,
   };
+}
+
+/** 混职合并：起始HP/每级HP/回复力求和向下取整，同防御上的加值累加（混职规则）。
+ *  回复力特例：混职吸血鬼的「你都只有2次恢复力」是最终值，不与另一职业相加、也不加体质调整值。 */
+export function mergeHybridClassStats(a: ClassStats, b: ClassStats): ClassStats {
+  const fixed = a.surgesFixed ? a : b.surgesFixed ? b : undefined;
+  return {
+    baseHp: Math.floor(a.baseHp + b.baseHp),
+    hpPerLevel: Math.floor(a.hpPerLevel + b.hpPerLevel),
+    surges: fixed ? fixed.surges : Math.floor(a.surges + b.surges),
+    ...(fixed ? { surgesFixed: true } : {}),
+    fort: a.fort + b.fort,
+    ref: a.ref + b.ref,
+    will: a.will + b.will,
+  };
+}
+
+/** 由角色与职业条目推出最终职业数值（非混职只取主职；混职合并两个职业并带上防御选择）。 */
+export function resolveClassStats(char: Character, classEntry?: Entry, classEntry2?: Entry): ClassStats | undefined {
+  if (!classEntry) return undefined;
+  const choices = char.hybridDefenseChoices ?? {};
+  const of = (e: Entry) => parseClassStats(e.sourceText, { defenseChoice: choices[e.id], hybridClass: e.hybrid === "是" });
+  const a = of(classEntry);
+  if (!classEntry2) return a;
+  return mergeHybridClassStats(a, of(classEntry2));
 }
 
 export type DefenseKey = "ac" | "fort" | "ref" | "will";
@@ -943,7 +1080,8 @@ export function deriveStats(c: Character, cls?: ClassStats, raceDefs?: RaceDefen
     bloodied: Math.floor(maxHp / 2),
     surgeValue: Math.floor(maxHp / 4),
     hpPerLevel: cb.hpPerLevel,
-    surges: cb.surges + mods.con,
+    // 固定次数的回复力（混职吸血鬼：只有 2 次）不再加体质调整值
+    surges: cb.surges + (cb.surgesFixed ? 0 : mods.con),
     passiveInsight: 10 + mods.wis + halfLevel,
     passivePerception: 10 + mods.wis + halfLevel,
   };

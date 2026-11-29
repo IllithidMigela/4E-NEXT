@@ -1,0 +1,50 @@
+:root {
+  /* 01 人物 · hue 210° */
+  --seed-01: #008392;
+  --primary-01: #006875;
+  --surface-01: #f5fafc;
+  /* 02 速览 · hue 240° */
+  --seed-02: #1a7eb1;
+  --primary-02: #256489;
+  --surface-02: #f7f9fe;
+  /* 03 背景 · hue 270° */
+  --seed-03: #5875bd;
+  --primary-03: #485d92;
+  --surface-03: #faf8ff;
+  /* 04 储备 · hue 300° */
+  --seed-04: #816ab9;
+  --primary-04: #66558e;
+  --surface-04: #fef7ff;
+  /* 05 词条 · hue 330° */
+  --seed-05: #a060a1;
+  --primary-05: #7d4e7d;
+  --surface-05: #fff7fa;
+  /* 06 规则 · hue 0° */
+  --seed-06: #b35b79;
+  --primary-06: #8c4a60;
+  --surface-06: #fff8f8;
+  /* 07 AI · hue 30° */
+  --seed-07: #b85d4a;
+  --primary-07: #904b3c;
+  --surface-07: #fff8f6;
+  /* 08 私设 · hue 60° */
+  --seed-08: #ad661c;
+  --primary-08: #87521c;
+  --surface-08: #fff8f5;
+  /* 09 设置 · hue 90° */
+  --seed-09: #937300;
+  --primary-09: #745b0c;
+  --surface-09: #fff8f1;
+  /* 10 怪物 · hue 120° */
+  --seed-10: #6f7e21;
+  --primary-10: #586420;
+  --surface-10: #fbfaed;
+  /* 11 故事 · hue 150° */
+  --seed-11: #3e854b;
+  --primary-11: #36693e;
+  --surface-11: #f7fbf2;
+  /* 12 审阅 · hue 180° */
+  --seed-12: #008673;
+  --primary-12: #056b5b;
+  --surface-12: #f5fbf7;
+}

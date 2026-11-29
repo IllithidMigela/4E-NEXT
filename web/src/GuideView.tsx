@@ -12,6 +12,7 @@ import { useIsMobile } from "./lib/media";
 import { GUIDE_CHAPTER_LABEL, guideLockedPickers, guideTaskDone, type GuideStep } from "./lib/guide";
 import type { Character } from "./sheet/character";
 import type { ExportFormat } from "./lib/exportImage";
+import type { CharacterExportMode } from "./lib/characterExport";
 import type { SavedCard } from "./lib/storage";
 
 // 导引模式页面（新手教程的宿主）。
@@ -50,6 +51,7 @@ interface Props {
   save: {
     cards: SavedCard[];
     activeId: string;
+    char: Character;
     onSwitch: (id: string) => void;
     onSaveCard: (id: string) => void;
     onRename: (id: string, name: string) => void;
@@ -57,7 +59,7 @@ interface Props {
     onNewCard: () => void;
     onImportFile: (file: File) => void;
     onExportImage: (format: ExportFormat) => Promise<void>;
-    onExportJson: () => void;
+    onExportJson: (mode: CharacterExportMode) => Promise<void>;
   };
   isMobile: boolean;
 }

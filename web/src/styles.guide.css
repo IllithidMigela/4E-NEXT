@@ -216,7 +216,6 @@
 .guide-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 /* 就地嵌入整块面板（存档）的说明卡：内部自带两栏排版，卡片内边距收紧一点 */
 .guide-card-wide { padding: 14px; }
-.guide-card-wide .save-panel-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 
 .guide-hero {
   display: flex;
