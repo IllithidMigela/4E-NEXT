@@ -2,26 +2,13 @@
    增补样式（主 styles.css 之外新增的部分）
    —— 独立文件：由 main.tsx 在 styles.css 之后导入。
    这样即便有人用旧版整份覆盖 styles.css，这里的新增样式也不会一起丢失。
-   内容：① 存档弹窗的「导出」分组  ② 私设页 v2（总览 + 二级包编辑页）
-         ③ 二级页去弹窗：内联包资料面板  ④ 三级页面：条目编辑器
-         ⑤ 存储写入失败提示  ⑥ MD3 分段按钮  ⑦ 攻击/伤害面板的「名称」列
+   内容：私设页 v2（总览 + 二级包编辑页）
+         二级页去弹窗：内联包资料面板 / 三级页面：条目编辑器
+         存储写入失败提示 / MD3 分段按钮 / 攻击与伤害面板的「名称」列
    取色一律走 MD3 语义色（--md-sys-color-*），字重走全局 --fw-*。
    ============================================================================ */
 
-/* ===== ① 存档弹窗：导出分组（图片渲染 / 存档备份），宽屏左右并排 ===== */
-.dialog-save-export-sub { margin: 0; font-size: 12px; color: var(--md-sys-color-on-surface-variant); }
-.export-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
-.export-group {
-  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-surface-container);
-}
-.export-group-label { font-size: 13px; font-weight: var(--fw-subheading); color: var(--md-sys-color-primary); }
-.export-group .hint { margin: 0; }
-.export-group md-filled-button, .export-group md-outlined-button { align-self: flex-start; margin-top: auto; }
-
-/* ===== ② 私设页 v2 ===== */
+/* ===== ① 私设页 v2 ===== */
 /* ---- 页面骨架：缓存板块单栏/双栏均占整行；包列表与搜索栏单栏上下 / 双栏左右 ---- */
 .hb-home { display: flex; flex-direction: column; gap: 16px; }
 /* 页脚尾注：居中说明，位于页面最下方 */

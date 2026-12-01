@@ -131,7 +131,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: "save",
     title: "存档",
-    body: "这里可以新建、切换、重命名人物卡，支持将人物卡导出成 PNG / JPG / PDF，或者导出成 JSON 文件方便多端管理。",
+    body: "这里可以新建、切换、重命名人物卡，支持将人物卡导出成 PNG / JPG / PDF，也可以导出标准或全量 JSON 存档。全量存档会附带所用威能、专长等资源数据。",
     anchor: ["[data-tour='nav-save']", "[data-tour='mob-more']"],
     mobileNote: "手机端这个入口收在底栏的「更多」里，点开就能看到「存档」。",
     view: "sheet",

@@ -25,17 +25,10 @@
 
   /* ===== 角色信息板块 ===== */
 
-  /* 姓名独占整行。
-     .row-1 的基础规则是 2fr 1fr 1fr（桌面为后两列留位），但这一行实际只有「姓名」一个字段，
-     于是姓名只拿到 2/4 的宽度，比上面整行的「经验」短一截。单列化后两者等宽。 */
+  /* 姓名独占整行：单列化，避免姓名比下面整行的字段短一截 */
   .info-row.row-1 { grid-template-columns: minmax(0, 1fr); }
-
-  /* 各信息行之间补间距。
-     .info-rows 原本只靠 justify-content: space-between 排布，本身没有 gap ——
-     桌面端顶栏是横排，立绘列撑出富余高度，space-between 才分得开；
-     手机端顶栏改纵向堆叠后，高度由内容决定、没有富余空间可分，各行就直接贴在一起。
-     姓名贴种族、体重贴下一行，都是这一个原因。 */
-  .info-rows { gap: 12px; }
+  /* 各信息组之间补间距（组内间距另算） */
+  .info-rows { gap: 16px; }
 
   /* 行动点 / 里程碑 / 灵能点：各占一行。
      原本是 inline-flex 一字排开（gap 24px），三组「标签 + 加减步进器」合计约 620px，
@@ -349,8 +342,8 @@ md-dialog.pop-sheet .base-pop { display: flex; flex-direction: column; gap: 4px;
 @media (max-width: 768px) {
   /* .sheet-dialog-save 是 (0,3,1) 特异性，高于下面的选择器，必须单独列出才能覆盖 */
   md-dialog.sheet-dialog,
-  md-dialog.sheet-dialog-xw,
-  md-dialog.sheet-dialog.sheet-dialog-save { max-width: calc(100% - 20px); }
+  md-dialog.sheet-dialog-xw { max-width: calc(100% - 20px); }
+  md-dialog.sheet-dialog.sheet-dialog-save { width: calc(100% - 20px); max-width: calc(100% - 20px); }
   /* 升级属性弹窗（styles.extra.css 的 ⑮）在桌面端写死了 640px 宽，手机端同样收到 20px 边距 */
   md-dialog.sheet-dialog.sheet-dialog-boost {
     width: calc(100% - 20px);
@@ -367,9 +360,10 @@ md-dialog.pop-sheet .base-pop { display: flex; flex-direction: column; gap: 4px;
   .card-row-name { flex-direction: column; align-items: flex-start; gap: 2px; }
   .preset-name, .preset-label { max-width: 100%; overflow-wrap: anywhere; }
 
-  /* 导出面板与格式按钮内边距收紧 */
-  .dialog-save-export { padding: 12px; }
-  .export-format-btn { padding: 0 8px; }
+  /* 导出面板内边距收紧 */
+  .dialog-save-export { padding: 14px; }
+  .export-mode { padding: 8px 10px; }
+  .export-format-seg .md3-seg-btn { padding: 0 8px; }
 }
 
 /* ===== 系统性审计第 2 轮：其余无手机覆盖的定宽 / 多列隐患 =====
@@ -582,8 +576,12 @@ md-dialog.pop-sheet .base-pop { display: flex; flex-direction: column; gap: 4px;
   }
   /* md-* 组件内部的输入字号由组件令牌决定，改 font-size 没用，要覆盖令牌 */
   .gl-num-field { --md-outlined-text-field-input-text-size: 16px; }
+  /* 速览备注的编辑框同样是文字输入位，16px 才不触发 iOS 聚焦缩放 */
+  .gl-note-edit { --md-outlined-text-field-input-text-size: 16px; }
   /* 防御加值格的输入框固定 44px 宽，16px 字号写不下两位数，稍微放宽 */
   .def-bonus-item input { width: 52px; }
+  /* 混职防御选择：下拉框高度跟着 16px 字号走，避免文字被压扁 */
+  .hybrid-def-row .rb-select { height: 34px; }
   /* 速览的数字框同理，宽度跟着字号一起放 */
   .gl-plain-num { width: 52px; }
 }
@@ -824,6 +822,14 @@ md-dialog.pop-sheet .base-pop { display: flex; flex-direction: column; gap: 4px;
      （比上面的 .md3-seg 更特异性），窄屏同样按 40dp 放开。 */
   .md3-seg.gl-mode { height: 40px; }
 
+  /* 速览「备注」的手记胶囊：MD3 的 chip 容器是 32dp，拇指点「×」太容易误触到旁边的胶囊，
+     窄屏按本页的触控目标一起抬到 40px，行距也放宽一点。 */
+  .gl-note-chips {
+    --md-assist-chip-container-height: 40px;
+    --md-input-chip-container-height: 40px;
+    gap: 10px 8px;
+  }
+
   /* 命中 / 伤害卡里的名称输入框与「其他 +0」入口：只有 22px 高，
      点进编辑 / 点开加值明细时太难命中。卡内网格按内容高，撑到 32px 不影响列宽。 */
   .ct-label-input { min-height: 32px; }
@@ -853,3 +859,12 @@ md-dialog.pop-sheet .base-pop { display: flex; flex-direction: column; gap: 4px;
   .portrait-col > .field .stepper { justify-content: flex-start; }
 }
 
+/* ===== 极窄屏（≤360px）：速览「生命」的手动伤害/治疗组 =====
+   320~360px 的手机上这一段会被挤断：数值框 132 + 受伤/治疗各 76 塞不进一行，
+   「治疗」孤零零掉到下一行；两组快捷胶囊（各约 146）也各自换行。
+   这里让数值框吃掉剩余宽度（最窄 96px）、快捷胶囊每段收窄一档，
+   四组控件各自留在一行里，不再出现只有一个按钮的孤儿行。 */
+@media (max-width: 360px) {
+  .gl-amount-field { flex: 1 1 96px; width: auto; min-width: 0; }
+  .gl-hp-pad, .gl-hp-quick { gap: 6px; }
+}

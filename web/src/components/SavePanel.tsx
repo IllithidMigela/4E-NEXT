@@ -1,22 +1,15 @@
-import { useRef, useState } from "react";
-import { FilledButton, OutlinedButton, TextButton } from "./md";
+import { useMemo, useRef, useState } from "react";
+import { Divider, FilledButton, FilledTonalButton, LinearProgress, Radio, TextButton } from "./md";
 import type { ExportFormat } from "../lib/exportImage";
+import type { Character } from "../sheet/character";
+import type { CharacterExportMode } from "../lib/characterExport";
+import { summarizeCharacterResources } from "../lib/characterExport";
 import type { SavedCard } from "../lib/storage";
-
-// 存档面板（存档列表 + 导出）。
-//
-// 为什么单独成一个组件：导引模式要把「存档」这一步**直接纳入导引页**里展示
-// （与背景 / 储备 / 速览一样就地打开），而它原本长在 App 的对话框里。
-// 抽出来之后，App 的「存档」弹窗与导引的舞台共用同一份实现，
-// 不存在两套列表 / 两套导出逻辑 —— 改一处两边都变。
-//
-// 组件自己持有「正在重命名哪张卡」「导出格式」「导出中」这些纯展示状态；
-// 真正动数据与动文件的动作（切换 / 保存 / 重命名 / 删除 / 新建 / 导入 / 导出）
-// 全部由 App 以回调传进来 —— 那些要动 cards、activeId、人物卡 DOM 与渲染模式。
 
 interface Props {
   cards: SavedCard[];
   activeId: string;
+  char: Character;
   /** 切换到某张卡 */
   onSwitch: (id: string) => void;
   /** 把当前编辑内容写回某张卡 */
@@ -31,17 +24,29 @@ interface Props {
   onImportFile: (file: File) => void;
   /** 导出当前人物卡为图片 / PDF（App 负责渲染与下载） */
   onExportImage: (format: ExportFormat) => Promise<void>;
-  /** 导出当前人物卡的 JSON 备份 */
-  onExportJson: () => void;
+  /** 导出当前人物卡的 JSON 存档；full 模式附带资源条目 */
+  onExportJson: (mode: CharacterExportMode) => Promise<void>;
 }
 
+const IMAGE_FORMATS: { value: ExportFormat; label: string; hint: string }[] = [
+  { value: "png", label: "PNG", hint: "无损图片，适合分享。" },
+  { value: "jpg", label: "JPG", hint: "有损压缩，文件更小。" },
+  { value: "pdf", label: "PDF", hint: "按 A4 分页，适合打印。" },
+];
+
 export default function SavePanel(props: Props) {
-  const { cards, activeId, onSwitch, onSaveCard, onRename, onDelete, onNewCard, onImportFile, onExportImage, onExportJson } = props;
+  const { cards, activeId, char, onSwitch, onSaveCard, onRename, onDelete, onNewCard, onImportFile, onExportImage, onExportJson } = props;
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
   const [exportFormat, setExportFormat] = useState<ExportFormat>("png");
   const [exporting, setExporting] = useState(false);
+  const [jsonMode, setJsonMode] = useState<CharacterExportMode>("standard");
+  const [jsonBusy, setJsonBusy] = useState(false);
+  const [jsonError, setJsonError] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
+
+  const summary = useMemo(() => summarizeCharacterResources(char), [char]);
+  const imageHint = IMAGE_FORMATS.find((f) => f.value === exportFormat)?.hint ?? "";
 
   function confirmRename() {
     const name = renameText.trim();
@@ -58,23 +63,44 @@ export default function SavePanel(props: Props) {
     }
   }
 
+  async function runJsonExport() {
+    setJsonBusy(true);
+    setJsonError("");
+    try {
+      await onExportJson(jsonMode);
+    } catch (e) {
+      setJsonError(e instanceof Error ? e.message : "导出失败，请重试。");
+    } finally {
+      setJsonBusy(false);
+    }
+  }
+
+  function chooseMode(mode: CharacterExportMode) {
+    if (jsonBusy) return;
+    setJsonMode(mode);
+    setJsonError("");
+  }
+
   return (
     <div className="dialog-save-layout">
       <div className="dialog-save-list">
-        <div className="save-panel-actions">
-          <input
-            ref={importRef}
-            type="file"
-            accept=".json,application/json"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) onImportFile(f);
-              e.target.value = "";
-            }}
-          />
-          <TextButton onClick={() => importRef.current?.click()}>导入存档</TextButton>
-          <TextButton onClick={onNewCard}>＋ 新建人物卡</TextButton>
+        <div className="save-panel-toolbar">
+          <span className="save-panel-count">{cards.length} 张人物卡</span>
+          <div className="save-panel-actions">
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onImportFile(f);
+                e.target.value = "";
+              }}
+            />
+            <TextButton onClick={() => importRef.current?.click()}>导入存档</TextButton>
+            <TextButton onClick={onNewCard}>新建人物卡</TextButton>
+          </div>
         </div>
         <div className="preset-list">
           {cards.map((c) => (
@@ -111,33 +137,86 @@ export default function SavePanel(props: Props) {
           ))}
         </div>
       </div>
+
       <div className="dialog-save-export">
-        <div className="dialog-save-export-title">导出</div>
-        <p className="dialog-save-export-sub">将当前人物卡导出为图片或 JSON 备份文件。</p>
+        <div className="export-heading">
+          <span className="material-symbols-outlined export-heading-icon">download</span>
+          <div className="export-heading-text">
+            <div className="dialog-save-export-title">导出人物卡</div>
+            <p className="dialog-save-export-sub">图片用于分享，存档用于备份。</p>
+          </div>
+        </div>
 
-        <div className="export-groups">
-          <div className="export-group">
-            <span className="export-group-label">图片渲染</span>
-            <p className="hint">
-              {exportFormat === "pdf"
-                ? "以渲染模式生成当前人物卡，并按 A4 纸张分页输出为 PDF 文件。"
-                : exportFormat === "jpg"
-                  ? "以渲染模式生成当前人物卡，输出为 JPG 图片（有损压缩，文件较小）。"
-                  : "以渲染模式生成当前人物卡，输出为 PNG 图片（无损，文件较大）。"}
-            </p>
-            <div className="export-format-row">
-              {([["png", "PNG"], ["jpg", "JPG"], ["pdf", "PDF"]] as const).map(([f, label]) => (
-                <button key={f} type="button" className={"export-format-btn" + (exportFormat === f ? " active" : "")} onClick={() => setExportFormat(f)}>{label}</button>
-              ))}
+        <div className="export-group">
+          <div className="export-group-head">
+            <span className="material-symbols-outlined">add_photo_alternate</span>
+            <span className="export-group-label">图片 / PDF</span>
+          </div>
+          <p className="hint">{imageHint}</p>
+          <div className="md3-seg export-format-seg" role="group" aria-label="图片格式">
+            {IMAGE_FORMATS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                className={"md3-seg-btn" + (exportFormat === f.value ? " on" : "")}
+                aria-pressed={exportFormat === f.value}
+                onClick={() => setExportFormat(f.value)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <FilledButton disabled={exporting} onClick={() => void runExport()}>
+            <span className="material-symbols-outlined" slot="icon">download</span>
+            {exporting ? "导出中…" : "导出图片"}
+          </FilledButton>
+        </div>
+
+        <Divider />
+
+        <div className="export-group">
+          <div className="export-group-head">
+            <span className="material-symbols-outlined">save</span>
+            <span className="export-group-label">JSON 存档</span>
+          </div>
+
+          <div className="export-mode-list" role="radiogroup" aria-label="存档导出模式">
+            <label className={"export-mode" + (jsonMode === "standard" ? " selected" : "")} onClick={() => chooseMode("standard")}>
+              <Radio name="export-mode" value="standard" aria-label="标准存档" checked={jsonMode === "standard"} disabled={jsonBusy} onChange={() => chooseMode("standard")} />
+              <span className="export-mode-text">
+                <span className="export-mode-title">标准存档</span>
+                <span className="export-mode-desc">只含人物数据，资源由 Next Core 解析。</span>
+              </span>
+            </label>
+            <label className={"export-mode" + (jsonMode === "full" ? " selected" : "")} onClick={() => chooseMode("full")}>
+              <Radio name="export-mode" value="full" aria-label="全量存档" checked={jsonMode === "full"} disabled={jsonBusy} onChange={() => chooseMode("full")} />
+              <span className="export-mode-text">
+                <span className="export-mode-title">全量存档</span>
+                <span className="export-mode-desc">附带所引用的资源条目，无需 Next Core 也能读取。</span>
+              </span>
+            </label>
+          </div>
+
+          {jsonMode === "full" && (
+            <div className="export-resource-summary" aria-live="polite">
+              <span className="export-resource-total">
+                {summary.total > 0 ? "将附带 " + summary.total + " 项资源数据" : "当前人物卡尚未引用资源"}
+              </span>
+              {summary.items.length > 0 && (
+                <span className="export-resource-breakdown">
+                  {summary.items.map((item) => item.label + " " + item.count).join(" · ")}
+                </span>
+              )}
             </div>
-            <FilledButton disabled={exporting} onClick={() => void runExport()}>{exporting ? "导出中…" : "导出"}</FilledButton>
-          </div>
+          )}
 
-          <div className="export-group">
-            <span className="export-group-label">存档备份</span>
-            <p className="hint">导出为 JSON 文件，可随时重新导入。</p>
-            <OutlinedButton onClick={onExportJson}>导出存档</OutlinedButton>
-          </div>
+          {jsonBusy && <LinearProgress className="export-progress" aria-label="正在读取资源数据" indeterminate />}
+          {jsonError && <p className="export-error" role="alert">{jsonError}</p>}
+
+          <FilledTonalButton disabled={jsonBusy} onClick={() => void runJsonExport()}>
+            <span className="material-symbols-outlined" slot="icon">download</span>
+            {jsonBusy ? "正在打包…" : jsonMode === "full" ? "导出全量存档" : "导出存档"}
+          </FilledTonalButton>
         </div>
       </div>
     </div>

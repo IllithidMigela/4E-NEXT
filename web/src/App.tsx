@@ -17,6 +17,7 @@ import StoryView from "./StoryView";
 import ReviewView from "./ReviewView";
 import GmAiView from "./GmAiView";
 import { loadCards, saveCards, loadActiveId, saveActiveId, safeSetItem, uid, type SavedCard } from "./lib/storage";
+import { buildCharacterExport, characterExportFileName, type CharacterExportFile, type CharacterExportMode } from "./lib/characterExport";
 import { defaultCharacter, migrateCharacter, type Character } from "./sheet/character";
 import { GUIDE_CARD_NAME, GUIDE_STEPS, guideStepIndex, guideSteps as guideStepsFor, loadGuideRun, saveGuideRun, type GuideRun } from "./lib/guide";
 import { SYNC_APPLIED_EVENT } from "./lib/sync";
@@ -450,20 +451,15 @@ function Shell() {
   }
 
   // 导出存档：单文件 JSON，包含 人物/储备/速览/背景 四页内容
-  function exportSave() {
-    const data = {
-      app: "4enext",
-      format: 1,
-      exportedAt: new Date().toISOString(),
-      pages: {
-        character: char,
-        reserve: { spellbook: char.spellbook ?? [], backpack: char.backpack ?? [] },
-        overview: {},
-        background: char.creation ?? {},
-      },
-    };
-    const filename = (char.name || "角色").replace(/[\\/:*?"<>|]/g, "_") + ".json";
-    void platform.files.saveText(filename, JSON.stringify(data, null, 2));
+  async function exportSave(mode: CharacterExportMode) {
+    let data: CharacterExportFile;
+    try {
+      data = await buildCharacterExport(char, mode);
+    } catch {
+      throw new Error("读取资源数据失败，请检查网络后重试。");
+    }
+    const result = await platform.files.saveText(characterExportFileName(char, mode), JSON.stringify(data, null, 2));
+    if (!result.ok && !result.canceled) throw new Error("写入文件失败：" + result.reason);
   }
 
   // 导入存档：解析并覆盖当前卡片（校验格式）
@@ -665,6 +661,7 @@ function Shell() {
               save={{
                 cards,
                 activeId,
+                char,
                 onSwitch: switchCard,
                 onSaveCard: saveCardNow,
                 onRename: renameCard,
@@ -791,6 +788,7 @@ function Shell() {
           <SavePanel
             cards={cards}
             activeId={activeId}
+            char={char}
             onSwitch={switchCard}
             onSaveCard={saveCardNow}
             onRename={renameCard}
@@ -845,7 +843,7 @@ function Shell() {
         </SheetDialog>
       )}
       {/* 存储写满 / 被禁用时提示「没有保存成功」，并给出止损动作 */}
-      <StorageAlert onBackup={exportSave} onInspect={() => setView("homebrew")} />
+      <StorageAlert onBackup={() => void exportSave("standard").catch(() => {})} onInspect={() => setView("homebrew")} />
       {/* 导引悬浮条：离开导引页（去背景/速览/存档……）之后依然「随时展示当前进度」，
           并一键跳回导引。主持模式是另一套工作流，那里不跟（导引本身就是玩家模式独占功能）。 */}
       {appMode === "player" && guideRun && guideCard && view !== "guide" && (

@@ -112,29 +112,34 @@ export default function GlanceVitals({ char, setChar, d }: Props) {
         <span className="gl-hp-mark" />
       </div>
 
+      {/* 自定义伤害/治疗：顺序为「数值 → 受伤 → 治疗 → 快捷胶囊」。
+          单栏全宽时四组并排一行；双栏/窄屏放不下时，整块快捷胶囊移到治疗下面另起一行。
+          快捷胶囊与「受伤 / 治疗」同高（40dp），看起来属于同一组控件。 */}
       <div className="gl-hp-pad">
-        <div className="md3-seg hurt" role="group" aria-label="快捷扣血">
-          {QUICK.map((n) => (
-            <button key={n} type="button" className="md3-seg-btn" onClick={() => hurt(n)}>−{n}</button>
-          ))}
-        </div>
-        <div className="md3-seg heal" role="group" aria-label="快捷回血">
-          {QUICK.map((n) => (
-            <button key={n} type="button" className="md3-seg-btn" onClick={() => heal(n)}>＋{n}</button>
-          ))}
-        </div>
         <OutlinedTextField
-          className="gl-num-field"
+          className="gl-amount-field"
           type="number"
           min="0"
           inputMode="numeric"
-          placeholder="数值"
-          aria-label="自定义生命值增减"
+          noSpinner
+          label="数值"
           value={amount}
           onInput={(e) => setAmount((e.target as HTMLInputElement).value ?? "")}
         />
-        <FilledTonalButton className="gl-md-btn danger" disabled={custom <= 0} onClick={() => { hurt(custom); setAmount(""); }}>受伤</FilledTonalButton>
-        <FilledTonalButton className="gl-md-btn" disabled={custom <= 0} onClick={() => { heal(custom); setAmount(""); }}>治疗</FilledTonalButton>
+        <FilledTonalButton className="gl-apply-btn danger" disabled={custom <= 0} onClick={() => { hurt(custom); setAmount(""); }}>受伤</FilledTonalButton>
+        <FilledTonalButton className="gl-apply-btn" disabled={custom <= 0} onClick={() => { heal(custom); setAmount(""); }}>治疗</FilledTonalButton>
+        <div className="gl-hp-quick">
+          <div className="md3-seg hurt" role="group" aria-label="快捷扣血">
+            {QUICK.map((n) => (
+              <button key={n} type="button" className="md3-seg-btn" onClick={() => hurt(n)}>−{n}</button>
+            ))}
+          </div>
+          <div className="md3-seg heal" role="group" aria-label="快捷回血">
+            {QUICK.map((n) => (
+              <button key={n} type="button" className="md3-seg-btn" onClick={() => heal(n)}>＋{n}</button>
+            ))}
+          </div>
+        </div>
       </div>
 
 <div className="gl-line">
@@ -190,10 +195,10 @@ export default function GlanceVitals({ char, setChar, d }: Props) {
 
       {dying && (
         <div className="gl-line death">
-          <span className="gl-line-label">死亡豁免失败</span>
-          <GlancePips total={3} filled={char.glance.deathFails} tone="death" label="死亡豁免失败" onPick={(n) => setChar((p) => ({ ...p, glance: { ...p.glance, deathFails: Math.min(3, n) } }))} />
+          <span className="gl-line-label">累积死亡豁免失败</span>
+          <GlancePips total={3} filled={char.glance.deathFails} tone="death" label="累积死亡豁免失败" onPick={(n) => setChar((p) => ({ ...p, glance: { ...p.glance, deathFails: Math.min(3, n) } }))} />
           <span className="gl-line-hint danger">
-            {char.glance.deathFails >= 3 ? "已失败三次：角色死亡" : "生命值降至 −" + d.bloodied + " 时直接死亡"}
+            {char.glance.deathFails >= 3 ? "您已阵亡" : "警告：若生命值降低至 −" + d.bloodied + "，您将阵亡"}
           </span>
         </div>
       )}
