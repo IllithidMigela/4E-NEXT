@@ -3,9 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ThemeProvider, useTheme } from "./ThemeProvider";
 import CharacterSheet from "./sheet/CharacterSheet";
 import { exportCharacterCard, type ExportFormat } from "./lib/exportImage";
-import SearchView from "./SearchView";
+import Encyclopedia from "./Encyclopedia";
 import SettingsView from "./SettingsView";
-import LearnView from "./LearnView";
 import AiView from "./AiView";
 import ReserveView from "./ReserveView";
 import OverviewView from "./OverviewView";
@@ -33,11 +32,11 @@ import { useIsMobile } from "./lib/media";
 
 // 导出给 lib/tutorial —— 教学步骤要指明「这一步切到哪个页面」。
 // type 导入在编译期被抹掉，不会和 App 形成运行时循环依赖。
-export type View = "sheet" | "background" | "reserve" | "overview" | "guide" | "search" | "learn" | "ai" | "homebrew" | "settings";
+export type View = "sheet" | "background" | "reserve" | "overview" | "guide" | "search" | "ai" | "homebrew" | "settings";
 type Layout = "single" | "double";
 
 // 手机端底部导航（MD3 NavigationBar）：只放建卡/跑团最常用的 4 个顶级目标。
-// MD3 规定 NavigationBar 容纳 3–5 项，其余入口（存档 / 导引 / 私设 / 词条 / 规则 / 设置）
+// MD3 规定 NavigationBar 容纳 3–5 项，其余入口（存档 / 导引 / 私设 / 百科 / 设置）
 // 收进「更多」底部面板，避免把底栏塞成密集图标条。
 const MOBILE_NAV: { view: View; icon: string; label: string }[] = [
   { view: "sheet", icon: "person", label: "人物" },
@@ -67,7 +66,7 @@ const GM_NAV: { view: string; icon: string; label: string }[] = [
 ];
 
 /** 这些页面由「更多」面板承载：命中时把底栏的「更多」标为选中，用户才知道自己在哪 */
-const MOBILE_MORE_VIEWS: View[] = ["search", "learn", "ai", "homebrew", "settings"];
+const MOBILE_MORE_VIEWS: View[] = ["search", "ai", "homebrew", "settings"];
 
 // S 曲线羽化：多段渐停近似缓动，底部渐隐更自然
 function featherMask(feather: number): string {
@@ -657,8 +656,7 @@ function Shell() {
             {guideRun && guideCard ? <span className="sb-run-dot" aria-hidden="true" /> : null}
           </button>
         )}
-        <button type="button" className={isActive("search") ? "side-btn active" : "side-btn"} data-tour="nav-search" title="词条" onClick={() => openPlayerPage("search")}><span className="material-symbols-outlined">search</span><span className="sb-label">词条</span></button>
-        <button type="button" className={isActive("learn") ? "side-btn active" : "side-btn"} data-tour="nav-learn" title="规则" onClick={() => openPlayerPage("learn")}><span className="material-symbols-outlined">school</span><span className="sb-label">规则</span></button>
+        <button type="button" className={isActive("search") ? "side-btn active" : "side-btn"} data-tour="nav-search" title="百科" onClick={() => openPlayerPage("search")}><span className="material-symbols-outlined">menu_book</span><span className="sb-label">百科</span></button>
         <button type="button" className={aiActive ? "side-btn active" : "side-btn"} data-tour="nav-ai" title={appMode === "gm" ? "AI（主持）" : "AI 车卡"} onClick={openAiPage}><span className="material-symbols-outlined">auto_awesome</span><span className="sb-label">AI</span></button>
         <button type="button" className={isActive("settings") ? "side-btn active" : "side-btn"} data-tour="nav-settings" title="设置" onClick={() => openPlayerPage("settings")}><span className="material-symbols-outlined">settings</span><span className="sb-label">设置</span></button>
         <div className="rail-spacer" />
@@ -740,8 +738,7 @@ function Shell() {
             />
           )}
           {view === "overview" && <OverviewView layout={layout} char={char} setChar={setChar} />}
-          {view === "search" && <SearchView />}
-          {view === "learn" && <LearnView layout={layout} />}
+          {view === "search" && <Encyclopedia layout={layout} />}
           {view === "ai" && (
             <AiView layout={layout} char={char} setChar={setChar} onNewCard={addCardWith} />
           )}
@@ -825,13 +822,8 @@ function Shell() {
               <span className="material-symbols-outlined mob-more-arrow">chevron_right</span>
             </button>
             <button type="button" className="mob-more-item" onClick={() => { setMobileMore(false); openPlayerPage("search"); }}>
-              <span className="material-symbols-outlined mob-more-ic">search</span>
-              <span className="mob-more-text"><span className="mob-more-label">词条</span><span className="mob-more-sub">按名称检索规则词条</span></span>
-              <span className="material-symbols-outlined mob-more-arrow">chevron_right</span>
-            </button>
-            <button type="button" className="mob-more-item" onClick={() => { setMobileMore(false); openPlayerPage("learn"); }}>
-              <span className="material-symbols-outlined mob-more-ic">school</span>
-              <span className="mob-more-text"><span className="mob-more-label">规则</span><span className="mob-more-sub">万律速查</span></span>
+              <span className="material-symbols-outlined mob-more-ic">menu_book</span>
+              <span className="mob-more-text"><span className="mob-more-label">百科</span><span className="mob-more-sub">玩家资源、万律书与常用表格</span></span>
               <span className="material-symbols-outlined mob-more-arrow">chevron_right</span>
             </button>
             <button type="button" className="mob-more-item" onClick={() => { setMobileMore(false); openAiPage(); }}>
