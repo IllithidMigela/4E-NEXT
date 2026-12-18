@@ -324,15 +324,6 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [portraitOriginal, portraitCropped]);
 
-  // 把某张卡的立绘同步进主题显示（activeId 不变的路径：导入/新建人物卡/清空）
-  function syncPortraitFromChar(c: Character) {
-    if (c.portraitOriginal) {
-      void applyPortrait(c.portraitOriginal, c.portraitCropped ?? null);
-    } else {
-      clearPortrait();
-    }
-  }
-
   // 教学模式：自动播放与设置页手动开启走同一条路径。
   // 无论看完、跳过还是中途退出都会记下「已看过」—— 每次打开都弹一遍比少讲一次烦人得多。
   // 结束时回到人物页，用户落地就能直接开始车卡。
@@ -374,9 +365,9 @@ function Shell() {
    * 用给定内容新建一张人物卡并切过去（存档页「新建人物卡」与 AI 页「从零建卡」共用）。
    * AI 页会先把「目标等级的空白卡」准备好再调这里，所以切过去之后 AI 的落子就直接写进这张新卡。
    */
-  function addCardWith(c: Character) {
+  function addCardWith(c: Character, name?: string) {
     // 新列表要基于「已落盘」的那份，否则当前卡刚改的内容会被渲染快照覆盖掉
-    const card: SavedCard = { id: uid(), name: "角色 " + (cards.length + 1), char: c, updatedAt: Date.now() };
+    const card: SavedCard = { id: uid(), name: name?.trim() || "角色 " + (cards.length + 1), char: c, updatedAt: Date.now() };
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
@@ -525,7 +516,7 @@ function Shell() {
     if (!result.ok && !result.canceled) throw new Error("写入文件失败：" + result.reason);
   }
 
-  // 导入存档：解析并覆盖当前卡片（校验格式）
+  // 导入始终创建独立存档，同名或重复导入也不覆盖已有卡。
   function importSave(file: File) {
     const reader = new FileReader();
     reader.onload = () => {
@@ -533,13 +524,9 @@ function Shell() {
         const data = JSON.parse(String(reader.result));
         const c = data && (data.pages && data.pages.character) ? migrateCharacter(data.pages.character) : null;
         if (!c || data.app !== "4enext") throw new Error("bad");
-        setChar(c);
-        syncPortraitFromChar(c);
-        setCards((p) => {
-          const next = p.map((x) => (x.id === activeId ? { ...x, char: c, name: c.name || x.name, updatedAt: Date.now() } : x));
-          saveCards(next);
-          return next;
-        });
+        addCardWith(c, c.name);
+        setCardOpen(false);
+        setView("sheet");
       } catch {
         window.alert("导入失败：文件格式不正确（请使用本应用的导出文件）。");
       }
